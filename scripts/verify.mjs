@@ -77,6 +77,7 @@ async function main() {
 
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => !!window.__IMEDIATO_APP__, { timeout: 10000 });
+  await page.evaluate(() => window.__IMEDIATO_APP__.fecharIntro && window.__IMEDIATO_APP__.fecharIntro());
 
   const stepImages = [];
   for (let step = 1; step <= 12; step++) {

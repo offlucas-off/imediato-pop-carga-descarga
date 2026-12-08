@@ -1,0 +1,157 @@
+"""Régua didática do simulador do POP (roda em navegador real, sobre dist/ servido localmente).
+
+Portões (cada um imprime PASS/FAIL e o número medido):
+  G1  nenhuma etapa já vem liberada sem ação do aluno (estado inicial reprova o critério);
+  G2  todo controle de toda etapa tem dica própria (.ctrl-dica) e foco na cena (data-foco);
+  G3  a ordem errada é cobrada nas etapas 6, 7 e 12 (gate reprova e o motivo cita a ordem);
+  G4  no celular (375×812): cena 3D com pelo menos 300 px, ação principal visível sem rolar e nada mais largo que a tela;
+  G5  nenhum "[CONFIRMAR" aparece cru para o aluno, e os valores a confirmar têm marca discreta;
+  G6  há cartão de abertura (objetivo da fase) e resumo de fechamento ao concluir a última etapa;
+  G7  o atalho que resolve a etapa não é o botão principal (rótulo "Mostrar como se faz", sem cor de ação);
+  G8  cada ação do aluno gera retorno imediato no painel (#feedback muda de texto);
+  G9  zero erros de página, em todas as 5 páginas;
+  G10 cada página de fase abre só com as etapas daquela fase.
+Uso: python scripts/medir_didatica.py <url-base, ex.: http://127.0.0.1:5191/>
+"""
+import json
+import sys
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1].rstrip("/") + "/"
+PAGINAS = ["index.html", "fase-a.html", "fase-b.html", "fase-c.html", "fase-d.html"]
+res = {}
+
+
+def portao(nome, ok, medida):
+    res[nome] = (ok, medida)
+    print(("PASS " if ok else "FAIL ") + nome + " | " + json.dumps(medida, ensure_ascii=False))
+
+
+with sync_playwright() as pw:
+    nav = pw.chromium.launch(args=["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"])
+    erros = []
+
+    def abrir(pagina, vw=1280, vh=800):
+        pg = nav.new_page(viewport={"width": vw, "height": vh})
+        pg.on("pageerror", lambda e: erros.append(f"{pagina}: {e}"))
+        pg.goto(BASE + pagina)
+        pg.wait_for_function("!!window.__IMEDIATO_APP__", timeout=30000)
+        pg.wait_for_timeout(300)
+        return pg
+
+    # G1 — estado inicial de cada etapa reprova o critério
+    pg = abrir("index.html")
+    livres = pg.evaluate("[1,2,3,4,5,6,7,8,9,10,11,12].filter(i => window.__IMEDIATO_APP__.evaluateStepGate(i).ok)")
+    portao("G1 nada liberado sem ação", len(livres) == 0, {"etapas_ja_liberadas": livres})
+
+    # G2 + G5 + G8 — percorre as 12 etapas
+    sem_dica, sem_foco, total_ctrl, crus, marcas, sem_retorno = [], [], 0, [], 0, []
+    for i in range(1, 13):
+        pg.evaluate(f"window.__IMEDIATO_APP__.goToStep({i}, true)")
+        pg.wait_for_timeout(120)
+        d = pg.evaluate("""() => {
+          const ctr = [...document.querySelectorAll('#panel-controls input')];
+          return {
+            n: ctr.length,
+            semDica: ctr.filter(c => { const b = c.closest('[data-ctrl]'); return !b || !(b.querySelector('.ctrl-dica')?.textContent.trim()); }).length,
+            semFoco: ctr.filter(c => { const b = c.closest('[data-ctrl]'); return !b || !b.dataset.foco; }).length,
+            cru: (document.querySelector('.app-shell')?.innerText.match(/\\[CONFIRMAR/g) || []).length,
+            marcas: document.querySelectorAll('.a-confirmar').length
+          };
+        }""")
+        total_ctrl += d["n"]
+        if d["semDica"]: sem_dica.append(i)
+        if d["semFoco"]: sem_foco.append(i)
+        if d["cru"]: crus.append(i)
+        marcas += d["marcas"]
+        # G8 — mexe no primeiro controle e vê se o retorno muda
+        antes = pg.evaluate("document.querySelector('#feedback')?.textContent || ''")
+        pg.evaluate("""() => { const c = document.querySelector('#panel-controls input'); if (!c) return;
+          if (c.type === 'checkbox') c.click(); else { c.value = c.min; c.dispatchEvent(new Event('input', {bubbles: true})); } }""")
+        pg.wait_for_timeout(120)
+        depois = pg.evaluate("document.querySelector('#feedback')?.textContent || ''")
+        if not depois.strip() or depois == antes:
+            sem_retorno.append(i)
+    portao("G2 dica e foco em todo controle", total_ctrl > 0 and not sem_dica and not sem_foco,
+           {"controles": total_ctrl, "etapas_sem_dica": sem_dica, "etapas_sem_foco": sem_foco})
+    portao("G5 sem [CONFIRMAR] cru, com marca", not crus and marcas > 0, {"etapas_com_cru": crus, "marcas_a_confirmar": marcas})
+    portao("G8 retorno a cada ação", not sem_retorno, {"etapas_sem_retorno": sem_retorno})
+
+    # G3 — ordem errada cobrada
+    ordem = pg.evaluate("""() => {
+      const A = window.__IMEDIATO_APP__, s = A.store.getState(), r = {};
+      const fresh = JSON.parse(JSON.stringify(s));
+      // 6: chave no claviculário com motor ligado
+      Object.assign(s.step6, {parkingBrake: true, engineOff: false, keyInCabinet: true, chocksPlaced: false, dockRestraint: false});
+      r.e6 = A.evaluateStepGate(6);
+      // 7: rampa descida com portas fechadas
+      Object.assign(s.step7, {sealChecked: true, doorsOpenPct: 0, rampDeployedPct: 100});
+      r.e7 = A.evaluateStepGate(7);
+      // 12: chave devolvida com trava engatada e calços no lugar
+      Object.assign(s.step12, {doorsClosed: true, newSealApplied: true, restraintReleased: false, chocksRemoved: false, keyReturned: true});
+      r.e12 = A.evaluateStepGate(12);
+      Object.assign(s, fresh);
+      return r;
+    }""")
+    cobra = {k: (not v["ok"]) and ("ordem" in (v.get("reason") or "").lower() or "antes" in (v.get("reason") or "").lower())
+             for k, v in ordem.items()}
+    portao("G3 ordem errada cobrada (6, 7, 12)", all(cobra.values()), {k: ordem[k]["reason"] for k in ordem})
+
+    # G7 — atalho rebaixado
+    g7 = pg.evaluate("""() => { const b = [...document.querySelectorAll('button')].find(x => /cumprir crit|mostrar como/i.test(x.textContent));
+      return b ? {rotulo: b.textContent.trim(), classe: b.className} : null; }""")
+    ok7 = bool(g7) and "mostrar como" in g7["rotulo"].lower() and not any(c in g7["classe"] for c in ("btn-ok", "btn-primary"))
+    portao("G7 atalho não é o principal", ok7, g7)
+
+    # G6 — abertura e fechamento
+    pg.close()
+    pg = abrir("index.html")
+    abertura = pg.evaluate("!!document.querySelector('#intro-card') && getComputedStyle(document.querySelector('#intro-card')).display !== 'none'")
+    pg.evaluate("""() => { const A = window.__IMEDIATO_APP__; for (let i = 1; i <= 12; i++) { A.goToStep(i, true); A.completeStep(i); } A.tryNext(); }""")
+    pg.wait_for_timeout(200)
+    fecho = pg.evaluate("!!document.querySelector('#recap-card') && getComputedStyle(document.querySelector('#recap-card')).display !== 'none'")
+    portao("G6 abertura e fechamento", abertura and fecho, {"abertura": abertura, "fechamento": fecho})
+    pg.close()
+
+    # G4 — celular
+    pg = nav.new_page(viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    pg.on("pageerror", lambda e: erros.append(f"celular: {e}"))
+    pg.goto(BASE + "index.html"); pg.wait_for_function("!!window.__IMEDIATO_APP__", timeout=30000)
+    pg.evaluate("document.querySelector('#intro-start')?.click()")
+    pg.wait_for_timeout(300)
+    m = pg.evaluate("""() => { const c = document.querySelector('#scene-3d-host').getBoundingClientRect();
+      const b = document.querySelector('#btn-next').getBoundingClientRect();
+      return {cena_px: Math.round(c.height), proximo_topo: Math.round(b.top), proximo_base: Math.round(b.bottom), vh: innerHeight,
+              largura_layout: document.documentElement.scrollWidth}; }""")
+    ok4 = m["cena_px"] >= 300 and m["proximo_base"] <= m["vh"] and m["proximo_topo"] >= 0 and m["largura_layout"] <= 375
+    portao("G4 celular: cena >= 300 px e Próximo visível", ok4, m)
+    pg.close()
+
+    # G4b — computador (1366×768 e 1280×720): Próximo visível sem rolar
+    ruins = {}
+    for vw, vh in ((1366, 768), (1280, 720)):
+        x = abrir("index.html", vw, vh)
+        x.evaluate("window.__IMEDIATO_APP__.fecharIntro()"); x.wait_for_timeout(200)
+        x.evaluate("document.querySelector('#panel-controls input').click()"); x.wait_for_timeout(200)
+        b = x.evaluate("""(() => { const r = document.querySelector('#btn-next').getBoundingClientRect(), f = document.querySelector('#feedback').getBoundingClientRect(),
+          a = document.querySelector('.panel-actions').getBoundingClientRect(), p = document.querySelector('.panel-card').getBoundingClientRect();
+          return {base: Math.round(r.bottom), vh: innerHeight, sw: document.documentElement.scrollWidth,
+                  retorno_visivel: f.top >= p.top && f.bottom <= a.top + 2 && f.height > 10}; })()""")
+        if b["base"] > b["vh"] or b["sw"] > vw or not b["retorno_visivel"]: ruins[f"{vw}x{vh}"] = b
+        x.close()
+    portao("G4b computador: Próximo e retorno visíveis", not ruins, ruins or "ok nas 2 telas")
+
+    # G9 — erros nas 5 páginas; G10 — cada página de fase só tem as etapas dela
+    esperado = {"index.html": 12, "fase-a.html": 3, "fase-b.html": 4, "fase-c.html": 2, "fase-d.html": 3}
+    contagem = {}
+    for p in PAGINAS:
+        x = abrir(p); x.wait_for_timeout(400)
+        contagem[p] = x.evaluate("window.__IMEDIATO_APP__.store.getAllowedSteps().length")
+        x.close()
+    portao("G10 cada página com as suas etapas", contagem == esperado, contagem)
+    portao("G9 zero erros de página", not erros, {"erros": erros[:5]})
+    nav.close()
+
+falhas = [k for k, (ok, _) in res.items() if not ok]
+print(f"TOTAL: {len(res) - len(falhas)}/{len(res)} portões")
+sys.exit(1 if falhas else 0)

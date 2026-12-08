@@ -167,10 +167,66 @@ export function createScene3D(containerEl, overlayEl) {
 
   let activePins = [];
 
+  // === Foco didático: liga cada controle do painel à peça certa na cena ===
+  const tmpBox = new THREE.Box3();
+  const centro = (obj, dy = 0) => {
+    if (!obj) return null;
+    obj.updateWorldMatrix(true, true);
+    tmpBox.setFromObject(obj);
+    const v = tmpBox.isEmpty() ? obj.getWorldPosition(new THREE.Vector3()) : tmpBox.getCenter(new THREE.Vector3());
+    v.y += dy;
+    return v;
+  };
+  const noBau = (x, y = 2.2) => truck.root.localToWorld(new THREE.Vector3(x, y, 0));
+  const FOCUS = {
+    rodas: () => centro(truck.wheels[0] && truck.wheels[0].group, 0.4),
+    rodas2: () => centro(truck.wheels[truck.wheels.length - 1].group, 0.4),
+    farois: () => truck.hlPoint.getWorldPosition(new THREE.Vector3()),
+    cabine: () => centro(truck.tractorGroup, 0.8),
+    extintor: () => centro(truck.extinguisher, 0.2),
+    calcosBordo: () => centro(truck.onboardChockBox, 0.2),
+    distancia: () => { const a = centro(leadVehicle), b = centro(truck.tractorGroup); return a && b ? a.add(b).multiplyScalar(0.5) : b; },
+    descanso: () => centro(env.restBay, 0.5),
+    portaria: () => centro(env.yardGroup, 0.5),
+    faixa: () => new THREE.Vector3(-21.5, 0.4, 0),
+    patio: () => centro(env.yardGroup, 0.3),
+    batente: () => centro(dock.restraintHook, 1.0),
+    guias: () => centro(env.guidesGroup, 0.3),
+    chave: () => centro(dock.keyMesh, 0.1),
+    trava: () => centro(dock.restraintHook, 0.3),
+    calcos: () => centro(truck.chockGroup, 0.3),
+    semaforo: () => dock.semHalo.getWorldPosition(new THREE.Vector3()),
+    lacre: () => centro(truck.leftDoorPivot, 0.6),
+    portas: () => centro(truck.leftDoorPivot),
+    rampa: () => centro(dock.rampPivot, 0.4),
+    carga: () => noBau(-7.5, 2.4),
+    segregacao: () => centro(dock.segZone, 0.6),
+    empilhadeira: () => centro(forklift.root, 0.6),
+    garfo: () => centro(forklift.carriage),
+    zona: () => centro(env.exclusionZone, 0.3),
+    zonaFrente: () => noBau(-12.5),
+    zonaMeio: () => noBau(-7.5),
+    zonaPorta: () => noBau(-2.5),
+    cintas: () => centro(truck.straps[3] || truck.straps[0]),
+    cantoneiras: () => centro(truck.straps[0], -0.4)
+  };
+  const focusMat = new THREE.MeshBasicMaterial({ color: 0x0e5cad, transparent: true, opacity: 0.0, depthTest: false });
+  const focusRing = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.06, 10, 48), focusMat);
+  focusRing.renderOrder = 999;
+  scene.add(focusRing);
+  let focus = null;   // { key, label, tone, t }
+
+  function focusOn(key, label = '', tone = '') {
+    if (!key || !FOCUS[key]) { focus = null; return; }
+    focus = { key, label, tone, t: 0 };
+    camState.userOrbited = false;
+  }
+
   function syncFromState(state, snapImmediate = false) {
     latestState = state;
     if (state.currentStep !== lastStep) {
       lastStep = state.currentStep;
+      focus = null;
       setCameraPreset('auto', state.currentStep);
       if (snapImmediate) {
         camState.currentPos.copy(camState.targetPos);
@@ -503,6 +559,28 @@ export function createScene3D(containerEl, overlayEl) {
       truck.cgBeacon.position.x = truck.cgPuck.position.x;
     }
 
+    // 10b. Foco didático: o olhar vai até a peça e a câmera chega mais perto
+    if (focus && camState.preset === 'auto' && !camState.userOrbited) {
+      const fp = FOCUS[focus.key]();
+      const cfg = STEP_CAMERAS[latestState.currentStep] || STEP_CAMERAS[1];
+      if (fp && Number.isFinite(fp.x)) {
+        const base = new THREE.Vector3(...cfg.pos), look = new THREE.Vector3(...cfg.target);
+        const dir = base.clone().sub(look);
+        const dist = Math.max(7.5, dir.length() * 0.62);
+        camState.targetLook.copy(look.lerp(fp, 0.75));
+        camState.targetPos.copy(camState.targetLook).add(dir.setLength(dist));
+        focusRing.position.copy(fp);
+        focusRing.lookAt(camera.position);
+        focus.t += dt;
+        const pulse = latestState.reducedMotion ? 1 : 1 + 0.18 * Math.sin(focus.t * 5);
+        focusRing.scale.setScalar(pulse);
+        focusMat.opacity = 0.85;
+        focusMat.color.setHex(focus.tone === 'danger' ? 0xdc2626 : focus.tone === 'ok' ? 0x16803c : 0x0e5cad);
+      }
+    } else {
+      focusMat.opacity = 0.0;
+    }
+
     // 11. Câmera suave
     const camK = snap || latestState.reducedMotion ? 1.0 : Math.min(1.0, dt * 4.5);
     camState.currentPos.lerp(camState.targetPos, camK);
@@ -517,7 +595,11 @@ export function createScene3D(containerEl, overlayEl) {
     const h = containerEl.clientHeight || 540;
     const v = new THREE.Vector3();
 
-    overlayEl.innerHTML = activePins.map((pin) => {
+    const pinsVis = activePins.slice();
+    if (focus && focus.label && focusMat.opacity > 0) {
+      pinsVis.push({ pos: [focusRing.position.x, focusRing.position.y + 1.0, focusRing.position.z], badge: '👁', label: focus.label, tone: focus.tone || 'focus' });
+    }
+    overlayEl.innerHTML = pinsVis.map((pin) => {
       v.set(pin.pos[0], pin.pos[1], pin.pos[2]).project(camera);
       if (v.z > 1) return '';
       const sx = (v.x * 0.5 + 0.5) * w;
@@ -526,7 +608,7 @@ export function createScene3D(containerEl, overlayEl) {
       const tone = pin.tone ? ` pin-${pin.tone}` : '';
       return `<div class="pin-3d${tone}" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px">
         <span class="pin-badge">${pin.badge}</span>
-        <span class="pin-label">${pin.label}</span>
+        <span class="pin-label">${String(pin.label).replace(/\s*\[CONFIRMAR[^\]]*\]/g, '')}</span>
       </div>`;
     }).join('');
   }
@@ -553,10 +635,12 @@ export function createScene3D(containerEl, overlayEl) {
     renderer.setSize(nw, nh);
   };
   window.addEventListener('resize', onResize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onResize).observe(containerEl);
 
   return {
     syncFromState,
     setCameraPreset,
+    focusOn,
     setForceCutaway(val) { forceCutaway = !!val; },
     getForceCutaway: () => forceCutaway,
     snapNow() {

@@ -117,8 +117,12 @@ async function main() {
   fs.mkdirSync(DIST, { recursive: true });
 
   // Copiar Three.js + módulos locais
-  copyFileEnsure('node_modules/three/build/three.module.js', 'vendor/three.module.js');
-  copyFileEnsure('node_modules/three/build/three.core.js', 'vendor/three.core.js');
+  // Three.js vem do node_modules; sem ele (clone sem npm install), mantém a cópia já empacotada em dist/vendor
+  for (const f of ['three.module.js', 'three.core.js']) {
+    const src = `node_modules/three/build/${f}`;
+    if (fs.existsSync(path.join(ROOT, src))) copyFileEnsure(src, `vendor/${f}`);
+    else if (!fs.existsSync(path.join(DIST, 'vendor', f))) throw new Error(`Falta ${src} e dist/vendor/${f}: rode npm install`);
+  }
   copyFileEnsure('src/core/state.js', 'core/state.js');
   copyFileEnsure('src/3d/models.js', '3d/models.js');
   copyFileEnsure('src/3d/scene3d.js', '3d/scene3d.js');
@@ -133,7 +137,7 @@ async function main() {
   ];
 
   for (const p of pages) {
-    fs.writeFileSync(path.join(DIST, p.file), build3DHtml(p), 'utf8');
+    fs.writeFileSync(path.join(DIST, p.file), build3DHtml({ ...p, allowedSteps: p.steps }), 'utf8');
   }
 
   console.log('Build 3D gerado em dist/: index.html, fase-a.html..fase-d.html + vendor/three.module.js');

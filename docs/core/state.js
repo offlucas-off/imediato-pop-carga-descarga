@@ -162,21 +162,21 @@ export function createInitialState(startStep = 1) {
       chocksOnBoard: false
     },
     step2: {
-      speedKmh: 76,
-      followingSec: 3.6
+      speedKmh: 92,
+      followingSec: 1.8
     },
     step3: {
       drivenMinutes: 330,
       pauseTaken: false
     },
     step4: {
-      yardSpeedKmh: 8,
-      crosswalkClear: true,
-      correctLane: true
+      yardSpeedKmh: 18,
+      crosswalkClear: false,
+      correctLane: false
     },
     step5: {
-      distanceToBumperM: 0.0,
-      reverseAligned: true
+      distanceToBumperM: 5.0,
+      reverseAligned: false
     },
     step6: {
       parkingBrake: false,
@@ -204,10 +204,10 @@ export function createInitialState(startStep = 1) {
       exclusionClear: true
     },
     step10: {
-      zoneFrontTons: 8.2,
-      zoneMidTons: 7.4,
-      zoneRearTons: 7.2,
-      heaviestAtBottom: true,
+      zoneFrontTons: 4.0,
+      zoneMidTons: 5.2,
+      zoneRearTons: 15.6,
+      heaviestAtBottom: false,
       loadedPallets: 28
     },
     step11: {
@@ -332,7 +332,8 @@ export function evaluateStepGate(state, stepId = state.currentStep) {
       const s = state.step5;
       const ok = s.distanceToBumperM <= 0.05 && s.reverseAligned;
       let reason = '';
-      if (!s.reverseAligned) reason = 'Carreta desalinhada em relação às guias da doca';
+      if (!s.reverseAligned && s.distanceToBumperM < 2) reason = 'Ordem errada: alinhe a carreta pelas guias antes de chegar perto do batente';
+      else if (!s.reverseAligned) reason = 'Carreta desalinhada em relação às guias da doca';
       else if (s.distanceToBumperM > 0.05) reason = `Faltam ${s.distanceToBumperM.toFixed(1)} m até encostar no batente`;
       return {
         ok,
@@ -353,26 +354,35 @@ export function evaluateStepGate(state, stepId = state.currentStep) {
       ];
       const done = checks.filter(([k]) => s[k]).length;
       const firstFail = checks.find(([k]) => !s[k]);
-      const ok = done === 5;
+      let order = '';
+      if (s.engineOff && !s.parkingBrake) order = 'Ordem errada: puxe o freio de estacionamento antes de desligar o motor';
+      else if (s.keyInCabinet && !s.engineOff) order = 'Ordem errada: desligue o motor antes de levar a chave ao claviculário';
+      else if (s.dockRestraint && !s.chocksPlaced) order = 'Ordem errada: posicione os 2 calços antes de engatar a trava de doca';
+      const ok = done === 5 && !order;
       return {
         ok,
         status: ok ? 'ok' : 'blocked',
-        reason: firstFail ? firstFail[1] : '',
+        reason: order || (firstFail ? firstFail[1] : ''),
+        orderError: !!order,
         readout: `Bloqueios ${done}/5 · Semáforo ${ok ? 'VERDE' : 'VERMELHO'}`
       };
     }
 
     case 7: {
       const s = state.step7;
-      const ok = s.sealChecked && s.doorsOpenPct >= 100 && s.rampDeployedPct >= 100;
-      let reason = '';
-      if (!s.sealChecked) reason = `Conferência do lacre ${s.sealNumber} pendente`;
-      else if (s.doorsOpenPct < 100) reason = 'Portas do baú não estão 100% abertas';
-      else if (s.rampDeployedPct < 100) reason = 'Rampa niveladora não apoiada no assoalho';
+      let order = '';
+      if (s.doorsOpenPct > 0 && !s.sealChecked) order = 'Ordem errada: confira o lacre antes de abrir as portas';
+      else if (s.rampDeployedPct > 0 && s.doorsOpenPct < 100) order = 'Ordem errada: abra 100% as portas antes de baixar a rampa';
+      const ok = !order && s.sealChecked && s.doorsOpenPct >= 100 && s.rampDeployedPct >= 100;
+      let reason = order;
+      if (!order && !s.sealChecked) reason = `Conferência do lacre ${s.sealNumber} pendente`;
+      else if (!order && s.doorsOpenPct < 100) reason = 'Portas do baú não estão 100% abertas';
+      else if (!order && s.rampDeployedPct < 100) reason = 'Rampa niveladora não apoiada no assoalho';
       return {
         ok,
         status: ok ? 'ok' : 'blocked',
         reason,
+        orderError: !!order,
         readout: `Lacre ${s.sealNumber} (${s.sealChecked ? 'OK' : 'Pendente'}) · Portas ${s.doorsOpenPct}% · Rampa ${s.rampDeployedPct}%`
       };
     }
@@ -456,14 +466,20 @@ export function evaluateStepGate(state, stepId = state.currentStep) {
       const done = checks.filter(([k]) => s[k]).length;
       const firstFail = checks.find(([k]) => !s[k]);
       const fast = s.exitSpeedKmh > 10;
-      const ok = done === 5 && !fast;
-      const reason = firstFail
+      let order = '';
+      if (s.newSealApplied && !s.doorsClosed) order = 'Ordem errada: feche as portas antes de aplicar o lacre novo';
+      else if (s.restraintReleased && !s.newSealApplied) order = 'Ordem errada: só solte a trava depois de fechar e lacrar o baú';
+      else if (s.chocksRemoved && !s.restraintReleased) order = 'Ordem errada: solte a trava de doca antes de recolher os calços';
+      else if (s.keyReturned && (!s.restraintReleased || !s.chocksRemoved)) order = 'Ordem errada: a chave só volta ao motorista depois de soltar a trava e recolher os calços';
+      const ok = done === 5 && !fast && !order;
+      const reason = order || (firstFail
         ? firstFail[1]
-        : (fast ? `Velocidade de saída acima de 10 km/h (${s.exitSpeedKmh} km/h) [CONFIRMAR] km/h` : '');
+        : (fast ? `Velocidade de saída acima de 10 km/h (${s.exitSpeedKmh} km/h) [CONFIRMAR]` : ''));
       return {
         ok,
         status: ok ? 'ok' : 'blocked',
         reason,
+        orderError: !!order,
         readout: `Liberação ${done}/5 · Semáforo VERMELHO · Saída ${s.exitSpeedKmh} km/h`
       };
     }
