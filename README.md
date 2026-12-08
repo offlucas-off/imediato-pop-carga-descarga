@@ -57,6 +57,21 @@ python scripts/medir_didatica.py http://127.0.0.1:5191/
 
 11 portões: nada liberado sem ação, dica e foco em todo controle, ordem errada cobrada, celular (cena e Próximo visíveis, sem transbordo), computador (Próximo e retorno visíveis em 1366×768 e 1280×720), sem `[CONFIRMAR]` cru, abertura e fechamento, atalho não é o botão principal, retorno a cada ação, zero erros de página, cada página de fase com as suas etapas. Versão anterior: 1/9. Esta versão: 11/11.
 
+### Câmeras e enquadramento (08/12/2026)
+
+- **Enquadramento automático**: cada etapa tem um assunto (caminhão inteiro, frente + veículo à frente, traseira + doca, carreta...). A câmera calcula a distância para que o assunto caiba inteiro na área livre da cena, em qualquer tela. No celular (tela estreita), ela gira para olhar ao longo do caminhão.
+- **Área livre medida**: a barra de câmeras no topo e a dica no rodapé são descontadas (view offset), e nada importante fica atrás delas.
+- **Foco de tarefa**: a câmera se aproxima da peça sem perder o contexto. Se a peça está fora do assunto da etapa (como a cabine na etapa 6), o quadro passa a incluí-la.
+- **Pinos sem sobreposição**: o do foco tem prioridade, depois os alertas vermelhos, os amarelos e o resto. **Alerta nunca some**: se o ponto sai do quadro, o pino fica preso na borda, tracejado, com seta para onde está.
+- Os presets Lateral, Topo e Doca seguem a mesma regra; ao girar com o mouse ou o dedo, a câmera respeita a escolha do aluno.
+
+```powershell
+python scripts/medir_camera.py http://127.0.0.1:5191/          # enquadramento novo
+python scripts/medir_camera.py http://127.0.0.1:5191/ --fixa   # câmeras fixas antigas, para comparar
+```
+
+6 critérios em 375×812 (celular), 1366×768 e 1280×720, nas 12 etapas e em cada tarefa: assunto inteiro na área livre, assunto ocupando pelo menos 55% dela, ponto em foco dentro da área com margem de 8%, pinos sem sobreposição e dentro da área, câmera acima do chão, todo alerta visível. Câmeras fixas antigas: 38 casos reprovados. Esta versão: 0.
+
 ### Valores ainda a confirmar com a Imediato
 
 Distância de seguimento (3 s), limite de jornada (5h30 + pausa de 30 min, Lei 13.103/2015 e regra interna), velocidade no pátio e na saída (10 km/h), altura dos garfos (até 15 cm), limites de peso por eixo, número de pontos de amarração (7) e a resolução do CONTRAN de amarração, cor da marca e modelo da frota.

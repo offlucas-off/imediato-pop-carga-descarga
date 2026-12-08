@@ -759,3 +759,7 @@ html, body {
 .ctrl.feito { border-color: #86EFAC; }
 .ctrl.fora { border-color: #FCD34D; }
 .ctrl.ordem-errada { border-color: var(--danger); }
+
+/* pino de alerta cujo ponto saiu do quadro: preso na borda, tracejado, com seta para onde está */
+.pin-3d.pin-borda { border-style: dashed; opacity: .95; }
+.pin-3d.pin-borda::after { display: none; }

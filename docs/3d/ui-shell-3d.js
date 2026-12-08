@@ -575,6 +575,16 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
     $('#recap-fechar').addEventListener('click', () => { recapEl.hidden = true; recapEl.style.display = 'none'; });
   }
 
+  // área livre da cena: a barra de câmera em cima e a dica embaixo não podem cobrir o assunto
+  const wrapEl = $('.viewport-3d-wrap'), barraEl = $('.toolbar-3d'), dicaEl = $('.hint-3d');
+  const medirAreaLivre = () => {
+    const wr = wrapEl.getBoundingClientRect(), tb = barraEl.getBoundingClientRect();
+    const dica = getComputedStyle(dicaEl).display !== 'none' ? dicaEl.getBoundingClientRect() : null;
+    scene3d.setSafeInsets(Math.max(0, tb.bottom - wr.top) + 6, dica ? Math.max(0, wr.bottom - dica.top) + 4 : 0);
+  };
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(medirAreaLivre); ro.observe(wrapEl); ro.observe(barraEl); }
+  medirAreaLivre();
+
   // o retorno fica preso logo acima dos botões: mede a altura deles
   const acoesEl = $('.panel-actions');
   const medirAcoes = () => rootEl.style.setProperty('--acoes-h', `${Math.round(acoesEl.getBoundingClientRect().height)}px`);
@@ -642,6 +652,7 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
     tryNext: () => avancar(),
     setErrorMode: (v) => store.toggleErrorMode(v),
     snapNow: () => scene3d.snapNow(),
+    medirEnquadramento: () => scene3d.medirEnquadramento(),
     fecharIntro
   };
 }

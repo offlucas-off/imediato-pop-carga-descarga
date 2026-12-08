@@ -92,6 +92,7 @@ export function createScene3D(containerEl, overlayEl) {
   function setCameraPreset(preset, stepId) {
     camState.preset = preset;
     camState.userOrbited = false;
+    if (latestState) return;   // com estado, o enquadramento automático calcula a posição a cada quadro
     if (preset === 'side') {
       camState.targetPos.set(-7.5, 5.8, 24.5);
       camState.targetLook.set(-6.5, 2.0, 0);
@@ -215,6 +216,125 @@ export function createScene3D(containerEl, overlayEl) {
   focusRing.renderOrder = 999;
   scene.add(focusRing);
   let focus = null;   // { key, label, tone, t }
+
+  // === Enquadramento automático ===
+  // Cada etapa tem um "assunto" (caixas no mundo). A câmera mantém a direção de olhar da etapa
+  // e calcula a distância para o assunto caber na área livre da tela (sem a barra de ferramentas),
+  // em qualquer proporção: computador largo ou celular quase quadrado.
+  const V3 = THREE.Vector3;
+  const insets = { top: 0, bottom: 0 };
+  const caixa = (x0, x1, y0, y1, z0, z1) => new THREE.Box3(new V3(x0, y0, z0), new V3(x1, y1, z1));
+  const doCaminhao = (x0, x1, y1 = 4.2) => caixa(x0 + anim.truckX, x1 + anim.truckX, 0, y1, -1.45 + anim.truckZ, 1.45 + anim.truckZ);
+  const caixaVisivel = (obj) => {
+    const b = new THREE.Box3();
+    obj.updateWorldMatrix(true, true);
+    obj.traverseVisible((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+      if (mat && mat.transparent && mat.opacity < 0.05) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    });
+    return b;
+  };
+  const DOCA = (x1 = 3.2, y1 = 5.0) => caixa(0, x1, 0, y1, -3.3, 3.3);
+  const SUJEITO = {
+    1: () => [doCaminhao(-19.7, 0.3)],
+    2: () => [doCaminhao(-19.7, -9), caixaVisivel(leadVehicle)],
+    3: () => [doCaminhao(-19.7, 0.3), caixa(-16, -4, 0, 0.5, 3.4, 7.4)],
+    4: () => [doCaminhao(-19.7, 0.3), caixa(-23.5, -19.5, 0, 0.5, -3, 3)],
+    5: () => [doCaminhao(-8, 0.3), DOCA(2.5, 4.8)],
+    6: () => [doCaminhao(-6.5, 0.3), DOCA(2.0, 5.0)],
+    7: () => [doCaminhao(-5, 0.3), DOCA(3.5, 4.8)],
+    8: () => [doCaminhao(-15.2, 0.3), caixa(3.6, 7.6, 1.2, 3.0, -4.6, -1.8)],
+    9: () => [doCaminhao(-6, 0.3), caixa(0, 6.5, 0, 4.2, -2.2, 2.2)],
+    10: () => [doCaminhao(-15.3, 0.4, 4.4)],
+    11: () => [doCaminhao(-15.3, 0.4, 4.4)],
+    12: () => [doCaminhao(-8, 0.3), DOCA(2.0, 5.0)]
+  };
+  const DIRECAO_PRESET = { side: new V3(0.04, 0.3, 1), top: new V3(0.02, 1, 0.22), dock: new V3(-1, 0.48, 0.78) };
+
+  function direcaoDaEtapa(step, aspect) {
+    const cfg = STEP_CAMERAS[step] || STEP_CAMERAS[1];
+    const d = new V3(...cfg.pos).sub(new V3(...cfg.target)).normalize();
+    // tela estreita: gira o olhar para o eixo do caminhão (o conjunto encurta e cabe maior)
+    if (aspect < 1.35) {
+      const t = Math.min(1, (1.35 - aspect) / 0.6) * 0.45;
+      const eixo = new V3(-1, d.y * 1.15, 0.55).normalize();
+      d.lerp(eixo, t).normalize();
+    }
+    return d;
+  }
+
+  // distância para que todos os cantos caibam no tronco de visão útil (com margem)
+  function enquadrar(caixas, dir, margem = 0.08) {
+    const box = new THREE.Box3();
+    caixas.forEach((c) => { if (c && !c.isEmpty()) box.union(c); });
+    if (box.isEmpty()) return null;
+    const centro = box.getCenter(new V3());
+    const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
+    const uteis = Math.max(0.35, (h - insets.top - insets.bottom) / h);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * uteis * (1 - margem);
+    const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (w / h) * (1 - margem);
+    const fwd = dir.clone().negate();
+    const right = new V3().crossVectors(fwd, new V3(0, 1, 0)).normalize();
+    const up = new V3().crossVectors(right, fwd).normalize();
+    let dist = 4;
+    for (let i = 0; i < 8; i++) {
+      const c = new V3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(centro);
+      const z = c.dot(dir);
+      dist = Math.max(dist, z + Math.abs(c.dot(right)) / tanH, z + Math.abs(c.dot(up)) / tanV);
+    }
+    return { centro, dist, box };
+  }
+
+  function aplicarViewOffset() {
+    const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
+    const desloc = (insets.top - insets.bottom) / 2;
+    if (Math.abs(desloc) > 0.5) camera.setViewOffset(w, h, 0, -desloc, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+
+  function setSafeInsets(top = 0, bottom = 0) {
+    insets.top = top; insets.bottom = bottom;
+    aplicarViewOffset();
+  }
+
+  let ultimoEnquadre = null;
+  function enquadrarCamera() {
+    if (!latestState || camState.userOrbited) return;
+    const step = latestState.currentStep;
+    const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
+    const aspect = w / Math.max(1, h - insets.top - insets.bottom);
+    const preset = camState.preset;
+    const dir = preset !== 'auto' && DIRECAO_PRESET[preset] ? DIRECAO_PRESET[preset].clone().normalize() : direcaoDaEtapa(step, aspect);
+    const caixas = preset === 'dock' ? [doCaminhao(-5, 0.3), DOCA(3.5, 4.8)] : (SUJEITO[step] || SUJEITO[1])();
+    let geral = enquadrar(caixas, dir);
+    if (!geral) return;
+    let alvo = geral.centro, dist = geral.dist;
+    if (focus && preset === 'auto') {
+      const fp = FOCUS[focus.key] && FOCUS[focus.key]();
+      if (fp && Number.isFinite(fp.x)) {
+        // foco fora do assunto da etapa (ex.: cabine na etapa 6): o quadro base passa a incluir o foco
+        if (!geral.box.clone().expandByScalar(0.5).containsPoint(fp)) {
+          geral = enquadrar([...caixas, new THREE.Box3().setFromCenterAndSize(fp, new V3(2.5, 2.5, 2.5))], dir) || geral;
+        }
+        const perto = enquadrar([new THREE.Box3().setFromCenterAndSize(fp, new V3(4.2, 3.2, 4.2))], dir, 0.2);
+        const d = Math.max(perto.dist, geral.dist * 0.65, 6.5);
+        alvo = geral.centro.clone().lerp(fp, 0.6);
+        dist = Math.min(geral.dist, d);
+      }
+    }
+    ultimoEnquadre = { caixas: geral.box, alvo, dist };
+    if (typeof window !== 'undefined' && window.__camFixa) {   // modo de comparação: câmeras fixas antigas
+      const cfg = STEP_CAMERAS[step] || STEP_CAMERAS[1];
+      camState.targetPos.set(...cfg.pos); camState.targetLook.set(...cfg.target);
+      return;
+    }
+    camState.targetLook.copy(alvo);
+    camState.targetPos.copy(alvo).add(dir.multiplyScalar(dist));
+  }
 
   function focusOn(key, label = '', tone = '') {
     if (!key || !FOCUS[key]) { focus = null; return; }
@@ -559,24 +679,17 @@ export function createScene3D(containerEl, overlayEl) {
       truck.cgBeacon.position.x = truck.cgPuck.position.x;
     }
 
-    // 10b. Foco didático: o olhar vai até a peça e a câmera chega mais perto
-    if (focus && camState.preset === 'auto' && !camState.userOrbited) {
-      const fp = FOCUS[focus.key]();
-      const cfg = STEP_CAMERAS[latestState.currentStep] || STEP_CAMERAS[1];
-      if (fp && Number.isFinite(fp.x)) {
-        const base = new THREE.Vector3(...cfg.pos), look = new THREE.Vector3(...cfg.target);
-        const dir = base.clone().sub(look);
-        const dist = Math.max(7.5, dir.length() * 0.62);
-        camState.targetLook.copy(look.lerp(fp, 0.75));
-        camState.targetPos.copy(camState.targetLook).add(dir.setLength(dist));
-        focusRing.position.copy(fp);
-        focusRing.lookAt(camera.position);
-        focus.t += dt;
-        const pulse = latestState.reducedMotion ? 1 : 1 + 0.18 * Math.sin(focus.t * 5);
-        focusRing.scale.setScalar(pulse);
-        focusMat.opacity = 0.85;
-        focusMat.color.setHex(focus.tone === 'danger' ? 0xdc2626 : focus.tone === 'ok' ? 0x16803c : 0x0e5cad);
-      }
+    // 10b. Enquadramento automático (assunto da etapa + foco didático) e anel no foco
+    enquadrarCamera();
+    const fpAnel = focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null;
+    if (fpAnel && Number.isFinite(fpAnel.x)) {
+      focusRing.position.copy(fpAnel);
+      focusRing.lookAt(camera.position);
+      focus.t += dt;
+      const pulse = latestState.reducedMotion ? 1 : 1 + 0.18 * Math.sin(focus.t * 5);
+      focusRing.scale.setScalar(pulse);
+      focusMat.opacity = 0.85;
+      focusMat.color.setHex(focus.tone === 'danger' ? 0xdc2626 : focus.tone === 'ok' ? 0x16803c : 0x0e5cad);
     } else {
       focusMat.opacity = 0.0;
     }
@@ -589,28 +702,86 @@ export function createScene3D(containerEl, overlayEl) {
     camera.lookAt(camState.currentLook);
   }
 
+  let pinosColocados = [];
   function updateOverlayPins() {
     if (!overlayEl) return;
     const w = containerEl.clientWidth || 960;
     const h = containerEl.clientHeight || 540;
     const v = new THREE.Vector3();
 
-    const pinsVis = activePins.slice();
+    const pinsVis = [];
     if (focus && focus.label && focusMat.opacity > 0) {
-      pinsVis.push({ pos: [focusRing.position.x, focusRing.position.y + 1.0, focusRing.position.z], badge: '👁', label: focus.label, tone: focus.tone || 'focus' });
+      pinsVis.push({ pos: [focusRing.position.x, focusRing.position.y + 0.9, focusRing.position.z], badge: '👁', label: focus.label, tone: focus.tone || 'focus', foco: true });
     }
-    overlayEl.innerHTML = pinsVis.map((pin) => {
+    // ordem de prioridade na disputa por espaço: foco, alerta vermelho, alerta amarelo, o resto
+    const peso = (p) => (p.foco ? 0 : p.tone === 'danger' ? 1 : p.tone === 'warn' ? 2 : 3);
+    pinsVis.push(...[...activePins].sort((a, b) => peso(a) - peso(b)));
+
+    const html = [];
+    const ancoras = [];
+    for (const pin of pinsVis) {
       v.set(pin.pos[0], pin.pos[1], pin.pos[2]).project(camera);
-      if (v.z > 1) return '';
-      const sx = (v.x * 0.5 + 0.5) * w;
-      const sy = (-v.y * 0.5 + 0.5) * h;
-      if (sx < 12 || sx > w - 12 || sy < 12 || sy > h - 12) return '';
+      const atras = v.z > 1;
+      let sx = (v.x * 0.5 + 0.5) * w;
+      let sy = (-v.y * 0.5 + 0.5) * h;
+      if (atras) { sx = w - sx; sy = h - sy; }
+      const fora = atras || sx < 0 || sx > w || sy < insets.top || sy > h - insets.bottom;
+      const alerta = pin.tone === 'danger' || pin.tone === 'warn';
+      let seta = '';
+      if (fora) {
+        if (!alerta) continue;          // alerta nunca some: fica preso na borda, com seta para onde está
+        seta = sx < 0 ? '◂ ' : sx > w ? ' ▸' : '';
+        if (!seta) seta = sy < insets.top ? ' ▴' : ' ▾';
+        sx = Math.min(Math.max(sx, 0), w);
+        sy = Math.min(Math.max(sy, insets.top + 30), h - insets.bottom - 8);
+      }
       const tone = pin.tone ? ` pin-${pin.tone}` : '';
-      return `<div class="pin-3d${tone}" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px">
+      const lado = seta === '◂ ' ? 'antes' : 'depois';
+      ancoras.push({ sx, sy, foco: !!pin.foco, alerta });
+      const rotulo = String(pin.label).replace(/\s*\[CONFIRMAR[^\]]*\]/g, '');
+      html.push(`<div class="pin-3d${tone}${fora ? ' pin-borda' : ''}" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px">
         <span class="pin-badge">${pin.badge}</span>
-        <span class="pin-label">${String(pin.label).replace(/\s*\[CONFIRMAR[^\]]*\]/g, '')}</span>
-      </div>`;
-    }).join('');
+        <span class="pin-label">${seta && lado === 'antes' ? seta : ''}${rotulo}${seta && lado === 'depois' ? seta : ''}</span>
+      </div>`);
+    }
+    overlayEl.innerHTML = html.join('');
+
+    // desfaz sobreposição: o pino do foco fica no lugar; os outros sobem (ou descem) até ficar livres
+    const placed = [];
+    const topoLivre = insets.top + 4, baseLivre = h - insets.bottom - 4;
+    [...overlayEl.children].forEach((el, i) => {
+      const pw = el.offsetWidth, ph = el.offsetHeight;
+      let left = Math.min(Math.max(ancoras[i].sx - pw / 2, 4), w - pw - 4);
+      let top = Math.min(Math.max(ancoras[i].sy - ph, topoLivre), baseLivre - ph);
+      for (let k = 0; k < 10; k++) {
+        const hit = placed.find((p) => left < p.l + p.w + 4 && left + pw + 4 > p.l && top < p.t + p.h + 3 && top + ph + 3 > p.t);
+        if (!hit) break;
+        const acima = hit.t - ph - 3;
+        top = acima >= topoLivre ? acima : hit.t + hit.h + 3;
+      }
+      if (top + ph > baseLivre + 1) { el.style.display = 'none'; return; }
+      placed.push({ l: left, t: top, w: pw, h: ph, foco: ancoras[i].foco, alerta: ancoras[i].alerta });
+      el.style.left = `${(left + pw / 2).toFixed(0)}px`;
+      el.style.top = `${(top + ph).toFixed(0)}px`;
+    });
+    pinosColocados = placed;
+  }
+
+  // medida para a régua de enquadramento: assunto, foco e pinos em pixels da cena
+  function medirEnquadramento() {
+    const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
+    const proj = (p) => { const q = p.clone().project(camera); return { x: (q.x * 0.5 + 0.5) * w, y: (-q.y * 0.5 + 0.5) * h, z: q.z }; };
+    let sujeito = null;
+    if (ultimoEnquadre) {
+      const b = ultimoEnquadre.caixas; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let i = 0; i < 8; i++) {
+        const p = proj(new V3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z));
+        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      }
+      sujeito = { x0, y0, x1, y1 };
+    }
+    const fp = focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null;
+    return { w, h, insets: { ...insets }, sujeito, foco: fp ? proj(fp) : null, pinos: pinosColocados.map((p) => ({ ...p })), alertasAtivos: activePins.filter((p) => p.tone === 'danger' || p.tone === 'warn').length, camY: camera.position.y };
   }
 
   // Loop 60fps
@@ -631,8 +802,8 @@ export function createScene3D(containerEl, overlayEl) {
     const nw = containerEl.clientWidth || 960;
     const nh = containerEl.clientHeight || 540;
     camera.aspect = nw / nh;
-    camera.updateProjectionMatrix();
     renderer.setSize(nw, nh);
+    aplicarViewOffset();
   };
   window.addEventListener('resize', onResize);
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(onResize).observe(containerEl);
@@ -641,6 +812,8 @@ export function createScene3D(containerEl, overlayEl) {
     syncFromState,
     setCameraPreset,
     focusOn,
+    setSafeInsets,
+    medirEnquadramento,
     setForceCutaway(val) { forceCutaway = !!val; },
     getForceCutaway: () => forceCutaway,
     snapNow() {
