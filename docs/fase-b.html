@@ -629,11 +629,11 @@ html, body {
 .rotulo-bloco small { font-weight: 700; color: var(--accent); letter-spacing: 0; text-transform: none; margin-left: 4px; }
 .objetivo .step-desc { font-size: 14px; font-weight: 600; line-height: 1.4; }
 
-.ctrl { border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: 9px; background: #FAFBFD; padding: 8px 10px 7px; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+.ctrl { border: 1px solid var(--border); border-radius: 9px; background: #FAFBFD; padding: 8px 10px 7px; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
 .ctrl.ativo { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: #FFFFFF; }
-.ctrl.feito { border-left-color: var(--ok); background: #F6FDF8; }
-.ctrl.fora { border-left-color: var(--warn); }
-.ctrl.ordem-errada { border-color: var(--danger); border-left-color: var(--danger); background: var(--danger-soft); }
+.ctrl.feito { background: #F6FDF8; }
+
+.ctrl.ordem-errada { border-color: var(--danger); background: var(--danger-soft); }
 .ctrl-linha { display: flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; font-size: 13.5px; font-weight: 600; min-height: 28px; }
 .ctrl-linha input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: var(--ok); cursor: pointer; margin: 0; }
 .ctrl-rotulo { flex: 1; }
@@ -761,6 +761,12 @@ html, body {
   .feedback { position: sticky; bottom: calc(var(--acoes-h, 140px) - 14px); z-index: 5; box-shadow: 0 6px 16px rgba(15, 23, 42, .12); }
 }
 .ctrl.ordem-errada .ctrl-estado { background: var(--danger); color: #FFFFFF; }
+
+/* Estado da tarefa pela borda inteira (sem faixa lateral grossa) */
+.ctrl { border-left-width: 1px; }
+.ctrl.feito { border-color: #86EFAC; }
+.ctrl.fora { border-color: #FCD34D; }
+.ctrl.ordem-errada { border-color: var(--danger); }
 
   </style>
 </head>
