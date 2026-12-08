@@ -12,7 +12,8 @@ Portões (cada um imprime PASS/FAIL e o número medido):
   G9  zero erros de página, em todas as 5 páginas;
   G10 cada página de fase abre só com as etapas daquela fase;
   G11 experiência visual: a área livre da cena (sem painel, barras e menus) cobre pelo menos 60% da tela no computador
-      (1366×768 e 1280×720) e 55% no celular (375×812), e a página não rola.
+      (1366×768 e 1280×720) e 55% no celular (375×812), e a página não rola;
+  G12 as peças que flutuam sobre a cena (topo, câmera, linha do tempo, painel) não se sobrepõem, nas mesmas 3 telas.
 Uso: python scripts/medir_didatica.py <url-base, ex.: http://127.0.0.1:5191/>
 """
 import json
@@ -144,20 +145,31 @@ with sync_playwright() as pw:
     portao("G4b computador: Próximo e retorno visíveis", not ruins, ruins or "ok nas 2 telas")
 
     # G11 — área livre da cena em relação à tela inteira
-    JS_AREA = """() => { const A = window.__IMEDIATO_APP__; A.goToStep(1, true); const m = A.medirEnquadramento();
+    JS_AREA = """() => { const A = window.__IMEDIATO_APP__; const m = A.medirEnquadramento();
       const r = document.querySelector('.viewport-3d-wrap').getBoundingClientRect(), i = m.insets;
       const livre = Math.max(0, r.width - (i.left || 0) - (i.right || 0)) * Math.max(0, r.height - i.top - i.bottom);
-      return {fracao: +(livre / (innerWidth * innerHeight)).toFixed(3), rola: document.scrollingElement.scrollHeight > innerHeight + 2}; }"""
+      const pecas = ['.hud-topo', '.toolbar-3d', '.timeline-card', '.panel-card'].map(s => document.querySelector(s)).filter(e => e && getComputedStyle(e).display !== 'none')
+        .map(e => [e.className.split(' ')[0], e.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0);
+      const choques = [];
+      for (let a = 0; a < pecas.length; a++) for (let b = a + 1; b < pecas.length; b++) {
+        const [na, ra] = pecas[a], [nb, rb] = pecas[b];
+        if (ra.left < rb.right - 1 && ra.right > rb.left + 1 && ra.top < rb.bottom - 1 && ra.bottom > rb.top + 1) choques.push(na + ' x ' + nb);
+      }
+      return {fracao: +(livre / (innerWidth * innerHeight)).toFixed(3), rola: document.scrollingElement.scrollHeight > innerHeight + 2, choques}; }"""
     area = {}
     for vw, vh, movel, minimo in ((1366, 768, False, 0.60), (1280, 720, False, 0.60), (375, 812, True, 0.55)):
         x = nav.new_page(viewport={"width": vw, "height": vh}, is_mobile=movel, has_touch=movel)
         x.on("pageerror", lambda e: erros.append(f"area: {e}"))
         x.goto(BASE + "index.html"); x.wait_for_function("!!window.__IMEDIATO_APP__", timeout=30000)
-        x.evaluate("window.__IMEDIATO_APP__.fecharIntro()"); x.wait_for_timeout(400)
+        x.evaluate("window.__IMEDIATO_APP__.fecharIntro()"); x.evaluate("window.__IMEDIATO_APP__.goToStep(1, true)"); x.wait_for_timeout(400)
         m = x.evaluate(JS_AREA)
         area[f"{vw}x{vh}"] = {**m, "minimo": minimo, "ok": m["fracao"] >= minimo and not m["rola"]}
+        for etapa_teste in (10, 6):   # nomes de etapa longos alargam a linha do tempo
+            x.evaluate(f"window.__IMEDIATO_APP__.goToStep({etapa_teste}, true)"); x.wait_for_timeout(150)
+            area[f"{vw}x{vh}"]["choques"] = area[f"{vw}x{vh}"]["choques"] + [c + f" (e{etapa_teste})" for c in x.evaluate(JS_AREA)["choques"]]
         x.close()
-    portao("G11 cena ocupa a tela", all(v["ok"] for v in area.values()), area)
+    portao("G11 cena ocupa a tela", all(v["ok"] for v in area.values()), {k: {"fracao": v["fracao"], "rola": v["rola"]} for k, v in area.items()})
+    portao("G12 peças sem sobreposição", not any(v["choques"] for v in area.values()), {k: v["choques"] for k, v in area.items()})
 
     # G9 — erros nas 5 páginas; G10 — cada página de fase só tem as etapas dela
     esperado = {"index.html": 12, "fase-a.html": 3, "fase-b.html": 4, "fase-c.html": 2, "fase-d.html": 3}

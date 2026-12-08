@@ -84,6 +84,23 @@ A cena 3D ocupa a tela inteira e a página não rola; o resto flutua sobre ela e
 
 Portão G11 da régua didática: área livre da cena de pelo menos 60% da tela no computador e 55% no celular, sem rolagem. Layout anterior: 35% e 34% (reprova). Esta versão: 65% (1366×768), 63% (1280×720) e 57% (375×812).
 
+### Câmera livre e foco por peça (08/12/2026)
+
+- **🔓 Livre**: a câmera fica onde o aluno a deixou; tocar nas tarefas marca a peça (anel e pino) sem puxar a câmera. Trocar de etapa recentra uma vez.
+- **Controles sem trava**: arrastar gira; botão direito, Shift ou Ctrl arrastando move; a roda ou a pinça com 2 dedos aproxima (de 1,5 m a 70 m); 2 dedos arrastando movem; duplo clique centra no ponto clicado.
+- **Foco por peça**: cada tarefa tem a caixa da própria peça, a direção de olhar e a distância mínima (tabela `VISTA` em `src/3d/scene3d.js`). No celular, peças compridas (descanso, pátio) são vistas pela ponta.
+- **Claviculário**: saiu de trás da parede interna da doca para a face externa, à altura de quem está no chão, com placa escura atrás.
+- **Névoa** acompanha a distância da câmera: o assunto não desbota nem de longe.
+
+Régua `scripts/medir_camera.py`, portões novos:
+- C7: peça em foco visível em pelo menos 3 de 5 raios;
+- C8: maior lado da peça com pelo menos 15% da área livre;
+- C9: no modo Livre, as tarefas não movem a câmera.
+
+Resultado: 0 reprovados em C1–C9 nas 3 telas, com a peça em foco entre 0,18 e a mediana de 0,60. O site anterior reprova em 126 casos, incluindo o C9.
+
+A régua didática ganhou o G12: as peças flutuantes não se sobrepõem. Ela reprova quando se força a barra de câmera para o canto.
+
 ### Valores ainda a confirmar com a Imediato
 
 Distância de seguimento (3 s), limite de jornada (5h30 + pausa de 30 min, Lei 13.103/2015 e regra interna), velocidade no pátio e na saída (10 km/h), altura dos garfos (até 15 cm), limites de peso por eixo, número de pontos de amarração (7) e a resolução do CONTRAN de amarração, cor da marca e modelo da frota.

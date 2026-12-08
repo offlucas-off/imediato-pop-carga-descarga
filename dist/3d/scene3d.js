@@ -92,6 +92,7 @@ export function createScene3D(containerEl, overlayEl) {
   function setCameraPreset(preset, stepId) {
     camState.preset = preset;
     camState.userOrbited = false;
+    camState.recentrar = false;   // "Livre" começa de onde a câmera está
     if (latestState) return;   // com estado, o enquadramento automático calcula a posição a cada quadro
     if (preset === 'side') {
       camState.targetPos.set(-7.5, 5.8, 24.5);
@@ -109,43 +110,101 @@ export function createScene3D(containerEl, overlayEl) {
     }
   }
 
-  // Interação de arraste (orbit) e scroll (zoom)
-  let dragging = false;
-  let lastX = 0;
-  let lastY = 0;
-
-  renderer.domElement.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
+  // Câmera livre: 1 dedo ou botão esquerdo gira; 2 dedos, botão direito ou Shift move; pinça ou roda aproxima;
+  // duplo clique centra no ponto tocado. Nada disso tem trava de alvo: dá para chegar perto de qualquer peça.
+  const ponteiros = new Map();
+  let modoArraste = null, pinca0 = 0, meio0 = null;
+  const tela = renderer.domElement;
+  tela.style.touchAction = 'none';
+  tela.addEventListener('contextmenu', (e) => e.preventDefault());
+  const tomarControle = () => {
+    if (!camState.userOrbited) { camState.targetPos.copy(camState.currentPos); camState.targetLook.copy(camState.currentLook); }
     camState.userOrbited = true;
-    const offset = camState.currentPos.clone().sub(camState.currentLook);
-    camState.spherical.setFromVector3(offset);
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
+  };
+  const noChao = () => {
+    if (camState.targetLook.y < 0) camState.targetLook.y = 0;
+    if (camState.targetPos.y < 0.35) camState.targetPos.y = 0.35;
+  };
+  function girar(dx, dy) {
+    const off = camState.targetPos.clone().sub(camState.targetLook);
+    camState.spherical.setFromVector3(off);
     camState.spherical.theta -= dx * 0.0065;
-    camState.spherical.phi = Math.max(0.22, Math.min(Math.PI * 0.47, camState.spherical.phi - dy * 0.0065));
-    const offset = new THREE.Vector3().setFromSpherical(camState.spherical);
-    camState.targetPos.copy(camState.currentLook).add(offset);
+    camState.spherical.phi = Math.max(0.06, Math.min(Math.PI * 0.497, camState.spherical.phi - dy * 0.0065));
+    off.setFromSpherical(camState.spherical);
+    camState.targetPos.copy(camState.targetLook).add(off);
+    noChao();
+  }
+  function moverCamera(dx, dy) {
+    const off = camState.targetPos.clone().sub(camState.targetLook);
+    const h = containerEl.clientHeight || 540;
+    const mPorPx = 2 * off.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / h;
+    const fwd = off.clone().negate().normalize();
+    const dirX = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const dirY = new THREE.Vector3().crossVectors(dirX, fwd).normalize();
+    const d = dirX.multiplyScalar(-dx * mPorPx).add(dirY.multiplyScalar(dy * mPorPx));
+    camState.targetPos.add(d); camState.targetLook.add(d);
+    noChao();
+  }
+  function aproximar(fator) {
+    const off = camState.targetPos.clone().sub(camState.targetLook);
+    off.setLength(Math.max(1.5, Math.min(70, off.length() * fator)));
+    camState.targetPos.copy(camState.targetLook).add(off);
+    noChao();
+  }
+  tela.addEventListener('pointerdown', (e) => {
+    if (tela.setPointerCapture) tela.setPointerCapture(e.pointerId);
+    ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    tomarControle();
+    if (ponteiros.size >= 2) {
+      const [a, b] = [...ponteiros.values()];
+      pinca0 = Math.hypot(a.x - b.x, a.y - b.y); meio0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; modoArraste = 'pinca';
+    } else modoArraste = (e.button === 2 || e.shiftKey || e.ctrlKey || e.metaKey) ? 'mover' : 'girar';
   });
-
-  window.addEventListener('pointerup', () => { dragging = false; });
-
-  renderer.domElement.addEventListener('wheel', (e) => {
+  tela.addEventListener('pointermove', (e) => {
+    const p = ponteiros.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (modoArraste === 'pinca' && ponteiros.size >= 2) {
+      const [a, b] = [...ponteiros.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y), meio = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (pinca0 > 0 && dist > 0) aproximar(pinca0 / dist);
+      moverCamera(meio.x - meio0.x, meio.y - meio0.y);
+      pinca0 = dist; meio0 = meio;
+    } else if (modoArraste === 'mover') moverCamera(dx, dy);
+    else if (modoArraste === 'girar') girar(dx, dy);
+  });
+  const soltar = (e) => {
+    ponteiros.delete(e.pointerId);
+    modoArraste = ponteiros.size === 1 ? 'girar' : ponteiros.size ? modoArraste : null;
+  };
+  tela.addEventListener('pointerup', soltar);
+  tela.addEventListener('pointercancel', soltar);
+  tela.addEventListener('wheel', (e) => {
     e.preventDefault();
-    camState.userOrbited = true;
-    const offset = camState.targetPos.clone().sub(camState.targetLook);
-    camState.spherical.setFromVector3(offset);
-    camState.spherical.radius = Math.max(7, Math.min(44, camState.spherical.radius * (1 + e.deltaY * 0.001)));
-    offset.setFromSpherical(camState.spherical);
-    camState.targetPos.copy(camState.targetLook).add(offset);
+    tomarControle();
+    aproximar(1 + Math.max(-0.4, Math.min(0.4, e.deltaY * 0.0012)));
   }, { passive: false });
+  const raio = new THREE.Raycaster();
+  raio.camera = camera;   // sprites (halo do semáforo) precisam da câmera para o teste de raio
+  const visivelDeFato = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
+  const bloqueiaVista = (h) => {
+    const o = h.object;
+    if (!o.isMesh || o === focusRing || !visivelDeFato(o)) return false;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    return !(m && m.transparent && m.opacity < 0.3);
+  };
+  tela.addEventListener('dblclick', (e) => {
+    const r = tela.getBoundingClientRect();
+    raio.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    const hit = raio.intersectObjects(scene.children, true).find(bloqueiaVista);
+    if (!hit) return;
+    tomarControle();
+    const off = camState.targetPos.clone().sub(camState.targetLook).multiplyScalar(0.7);
+    camState.targetLook.copy(hit.point);
+    camState.targetPos.copy(hit.point).add(off);
+    noChao();
+  });
 
   // Estado animado contínuo
   let latestState = null;
@@ -211,6 +270,76 @@ export function createScene3D(containerEl, overlayEl) {
     cintas: () => centro(truck.straps[3] || truck.straps[0]),
     cantoneiras: () => centro(truck.straps[0], -0.4)
   };
+  // === Vista de cada peça em foco: caixa da peça, ângulo de onde olhar e tamanho mínimo do quadro (contexto) ===
+  // dir: de onde a câmera olha (da peça para a câmera); o lado (z) segue o lado do caminhão em que a peça está.
+  // dir null: usa a direção da etapa (peças que são uma relação entre duas coisas, como a distância).
+  const uniao = (...lista) => {
+    const b = new THREE.Box3();
+    lista.flat().forEach((o) => { if (!o) return; const c = o.isBox3 ? o : caixaVisivel(o); if (!c.isEmpty()) b.union(c); });
+    return b;
+  };
+  const caixaEm = (p, sx, sy, sz) => new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(sx, sy, sz));
+  const noCaminhao = (x, y, z, sx, sy, sz) => caixaEm(truck.root.localToWorld(new THREE.Vector3(x, y, z)), sx, sy, sz);
+  const rodasDoLado = (cavalo) => truck.wheels.filter((w) => w.group.position.z > 0 && (cavalo ? w.group.position.x < -14 : w.group.position.x > -14)).map((w) => w.group);
+  const fundoDoBau = () => anim.truckX;   // traseira do baú (x local 0) no mundo
+  const VISTA = {
+    rodas: { caixa: () => uniao(rodasDoLado(false)), dir: [0.25, 0.3, 1], min: 3.2 },
+    rodas2: { caixa: () => uniao(rodasDoLado(true)), dir: [-0.25, 0.3, 1], min: 3.2 },
+    farois: { caixa: () => noCaminhao(-19.12, 1.24, 0, 0.3, 0.6, 2.2), dir: [-1, 0.28, 0.5], min: 2.8 },
+    cabine: { caixa: () => noCaminhao(-17.8, 2.2, 0, 3.2, 3.2, 2.6), dir: [-0.55, 0.35, 1], min: 4.5 },
+    extintor: { caixa: () => caixaVisivel(truck.extinguisher), dir: [0.15, 0.22, 1], min: 1.8 },
+    calcosBordo: { caixa: () => caixaVisivel(truck.onboardChockBox), dir: [0.15, 0.28, 1], min: 1.8 },
+    distancia: { caixa: () => uniao(leadVehicle, caixa(-19.8 + anim.truckX, -14 + anim.truckX, 0, 4.2, -1.5, 1.5)), dir: null, min: 0 },
+    descanso: { caixa: () => caixaVisivel(env.restBay), dir: [0.1, 1.1, 0.9], dirRetrato: [-1, 0.8, 0.4], min: 4 },
+    portaria: { caixa: () => uniao(caixaEm(new THREE.Vector3(-21.5, 1.4, -7.2), 3.4, 2.9, 3), caixa(-19.8 + anim.truckX, -14 + anim.truckX, 0, 4.2, -1.5, 1.5)), dir: null, min: 0 },
+    faixa: { caixa: () => caixaEm(new THREE.Vector3(-21.5, 0.3, 0), 2.6, 0.6, 8), dir: [-0.8, 0.8, 0.55], min: 5 },
+    patio: { caixa: () => retrato() ? uniao(caixa(-22.8, -20.2, 0, 0.3, -6, 6), caixa(-19.8 + anim.truckX, 0.3 + anim.truckX, 0, 4.2, -1.5, 1.5)) : uniao(env.yardGroup, caixa(-19.8 + anim.truckX, 0.3 + anim.truckX, 0, 4.2, -1.5, 1.5)), dir: [0.1, 1.3, 0.55], dirRetrato: [-1, 0.75, 0.3], min: 0 },
+    batente: { caixa: () => caixa(fundoDoBau() - 1.8, 0.6, 0, 2.4, -1.5, 1.5), dir: [0.02, 0.28, 1], min: 3 },
+    guias: { caixa: () => uniao(caixa(-8, 0.2, 0, 0.3, -2.4, 2.4), caixa(fundoDoBau() - 4, fundoDoBau(), 0, 4.2, -1.5, 1.5)), dir: [-0.35, 1.5, 0.5], min: 0 },
+    chave: { caixa: () => caixaVisivel(dock.cabBody), dir: [-1, 0.2, 0.55], min: 2 },
+    trava: { caixa: () => caixaVisivel(dock.restraintHook), dir: [0.05, 0.13, 1], min: 2.8 },
+    calcos: { caixa: () => caixaVisivel(truck.chockGroup), dir: [0.05, 0.3, 1], min: 3 },
+    semaforo: { caixa: () => caixaEm(dock.root.localToWorld(dock.redLensPos.clone().add(new THREE.Vector3(0.15, -0.2, 0))), 0.4, 1.1, 0.5), dir: [-1, 0.12, 0.35], min: 2.2 },
+    lacre: { caixa: () => noCaminhao(0, 2.4, 0, 0.3, 2.6, 2.6), dir: [1, 0.22, 0.18], min: 3 },
+    portas: { caixa: () => noCaminhao(0.3, 2.4, 0, 0.8, 2.8, 2.8), dir: [1, 0.3, 0.42], min: 3.8 },
+    rampa: { caixa: () => caixaVisivel(dock.rampPivot), dir: [0.8, 0.75, 0.55], min: 3 },
+    carga: { caixa: () => noCaminhao(-7.5, 2.4, 0, 14.5, 2.6, 2.4), dir: [0.05, 0.5, 1], min: 0 },
+    segregacao: { caixa: () => caixaVisivel(dock.segZone), dir: [0.25, 1, 0.7], min: 4 },
+    empilhadeira: { caixa: () => caixaVisivel(forklift.root), dir: [0.35, 0.38, 1], min: 3.5 },
+    garfo: { caixa: () => caixaVisivel(forklift.carriage), dir: [0.75, 0.25, 1], min: 2.2 },
+    zona: { caixa: () => uniao(env.exclusionZone, forklift.root), dir: [0.2, 1, 0.75], min: 4.5 },
+    zonaFrente: { caixa: () => noCaminhao(-12.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
+    zonaMeio: { caixa: () => noCaminhao(-7.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
+    zonaPorta: { caixa: () => noCaminhao(-2.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
+    // as cintas só aparecem depois de aplicadas: sem elas, a caixa é o trecho do baú onde ficam
+    cintas: { caixa: () => uniao(truck.straps[3] || truck.straps[0], noCaminhao(-7.5, 2.6, 0, 6, 2.4, 2.5)), dir: [0.05, 0.45, 1], min: 3 },
+    cantoneiras: { caixa: () => uniao(truck.straps[0], noCaminhao(-1.6, 2.6, 0, 2.4, 2.4, 2.5)), dir: [0.2, 0.4, 1], min: 2.8 }
+  };
+  const caixaDoFoco = (key) => {
+    const v = VISTA[key]; if (!v) return null;
+    const b = v.caixa(); if (!b || b.isEmpty()) return null;
+    b.min.y = Math.max(b.min.y, 0.02);           // o que afunda no piso (trava solta no fosso) não conta como peça à vista
+    if (b.max.y < b.min.y + 0.05) b.max.y = b.min.y + 0.05;
+    return b;
+  };
+  function retrato() {
+    const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
+    return (w - insets.left - insets.right) < (h - insets.top - insets.bottom);
+  }
+  function vistaDoFoco(key, dirEtapa) {
+    const v = VISTA[key], b = caixaDoFoco(key);
+    if (!b) return null;
+    const c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), m = v.min || 0;
+    const ctx = caixaEm(c, Math.max(sz.x, m), Math.max(sz.y, m * 0.6), Math.max(sz.z, m));
+    // tela em pé (celular): peça comprida é vista pela ponta, para o comprimento ir para a profundidade
+    const d = (retrato() && v.dirRetrato) || v.dir;
+    const dir = d ? new THREE.Vector3(...d) : dirEtapa.clone();
+    if (d && Math.abs(c.z - anim.truckZ) > 0.35) dir.z *= Math.sign(c.z - anim.truckZ);
+    dir.normalize();
+    const e = enquadrar([ctx], dir, 0.12);
+    return e && { centro: c, dist: e.dist, box: b, dir };
+  }
+
   const focusMat = new THREE.MeshBasicMaterial({ color: 0x0e5cad, transparent: true, opacity: 0.0, depthTest: false });
   const focusRing = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.06, 10, 48), focusMat);
   focusRing.renderOrder = 999;
@@ -306,43 +435,38 @@ export function createScene3D(containerEl, overlayEl) {
 
   let ultimoEnquadre = null;
   function enquadrarCamera() {
-    if (!latestState || camState.userOrbited) return;
+    if (!latestState) return;
+    const livre = camState.preset === 'free';
+    if (livre ? !camState.recentrar : camState.userOrbited) return;
     const step = latestState.currentStep;
     const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
     const aspect = Math.max(1, w - insets.left - insets.right) / Math.max(1, h - insets.top - insets.bottom);
-    const preset = camState.preset;
-    const dir = preset !== 'auto' && DIRECAO_PRESET[preset] ? DIRECAO_PRESET[preset].clone().normalize() : direcaoDaEtapa(step, aspect);
+    const preset = livre ? 'auto' : camState.preset;
+    let dir = preset !== 'auto' && DIRECAO_PRESET[preset] ? DIRECAO_PRESET[preset].clone().normalize() : direcaoDaEtapa(step, aspect);
     const caixas = preset === 'dock' ? [doCaminhao(-5, 0.3), DOCA(3.5, 4.8)] : (SUJEITO[step] || SUJEITO[1])();
-    let geral = enquadrar(caixas, dir);
+    const geral = enquadrar(caixas, dir);
     if (!geral) return;
-    let alvo = geral.centro, dist = geral.dist;
-    if (focus && preset === 'auto') {
-      const fp = FOCUS[focus.key] && FOCUS[focus.key]();
-      if (fp && Number.isFinite(fp.x)) {
-        // foco fora do assunto da etapa (ex.: cabine na etapa 6): o quadro base passa a incluir o foco
-        if (!geral.box.clone().expandByScalar(0.5).containsPoint(fp)) {
-          geral = enquadrar([...caixas, new THREE.Box3().setFromCenterAndSize(fp, new V3(2.5, 2.5, 2.5))], dir) || geral;
-        }
-        const perto = enquadrar([new THREE.Box3().setFromCenterAndSize(fp, new V3(4.2, 3.2, 4.2))], dir, 0.2);
-        const d = Math.max(perto.dist, geral.dist * 0.65, 6.5);
-        alvo = geral.centro.clone().lerp(fp, 0.6);
-        dist = Math.min(geral.dist, d);
-      }
-    }
-    ultimoEnquadre = { caixas: geral.box, alvo, dist };
+    let alvo = geral.centro, dist = geral.dist, box = geral.box;
+    // tarefa em foco: a câmera vai até a peça, no ângulo dela, perto o bastante para a peça ser o assunto
+    const vf = focus && preset === 'auto' && !livre ? vistaDoFoco(focus.key, dir) : null;
+    if (vf) { alvo = vf.centro; dist = vf.dist; box = vf.box; dir = vf.dir; }
+    ultimoEnquadre = { caixas: box, alvo, dist };
+    camState.recentrar = false;
     if (typeof window !== 'undefined' && window.__camFixa) {   // modo de comparação: câmeras fixas antigas
       const cfg = STEP_CAMERAS[step] || STEP_CAMERAS[1];
       camState.targetPos.set(...cfg.pos); camState.targetLook.set(...cfg.target);
       return;
     }
     camState.targetLook.copy(alvo);
-    camState.targetPos.copy(alvo).add(dir.multiplyScalar(dist));
+    camState.targetPos.copy(alvo).add(dir.clone().multiplyScalar(dist));
+    if (camState.targetPos.y < 0.35) camState.targetPos.y = 0.35;
   }
 
-  function focusOn(key, label = '', tone = '') {
+  // passivo (passar o mouse sobre a tarefa): marca a peça, mas não tira a câmera de onde o aluno deixou
+  function focusOn(key, label = '', tone = '', opts = {}) {
     if (!key || !FOCUS[key]) { focus = null; return; }
-    focus = { key, label, tone, t: 0 };
-    camState.userOrbited = false;
+    focus = { key, label, tone, t: focus && focus.key === key ? focus.t : 0 };
+    if (!opts.passivo && camState.preset !== 'free') camState.userOrbited = false;
   }
 
   function syncFromState(state, snapImmediate = false) {
@@ -350,7 +474,9 @@ export function createScene3D(containerEl, overlayEl) {
     if (state.currentStep !== lastStep) {
       lastStep = state.currentStep;
       focus = null;
-      setCameraPreset('auto', state.currentStep);
+      const livre = camState.preset === 'free';
+      setCameraPreset(livre ? 'free' : 'auto', state.currentStep);
+      camState.recentrar = livre;   // no modo livre, a troca de etapa só recentra uma vez
       if (snapImmediate) {
         camState.currentPos.copy(camState.targetPos);
         camState.currentLook.copy(camState.targetLook);
@@ -684,13 +810,16 @@ export function createScene3D(containerEl, overlayEl) {
 
     // 10b. Enquadramento automático (assunto da etapa + foco didático) e anel no foco
     enquadrarCamera();
-    const fpAnel = focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null;
+    const bAnel = focus ? caixaDoFoco(focus.key) : null;
+    const fpAnel = bAnel ? bAnel.getCenter(new THREE.Vector3()) : (focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null);
     if (fpAnel && Number.isFinite(fpAnel.x)) {
+      const tam = bAnel ? bAnel.getSize(new THREE.Vector3()) : new THREE.Vector3(1.6, 1.6, 1.6);
+      raioAnel = Math.min(2.2, Math.max(0.35, Math.max(tam.x, tam.y, tam.z) * 0.55));
       focusRing.position.copy(fpAnel);
       focusRing.lookAt(camera.position);
       focus.t += dt;
       const pulse = latestState.reducedMotion ? 1 : 1 + 0.18 * Math.sin(focus.t * 5);
-      focusRing.scale.setScalar(pulse);
+      focusRing.scale.setScalar(pulse * raioAnel / 0.9);
       focusMat.opacity = 0.85;
       focusMat.color.setHex(focus.tone === 'danger' ? 0xdc2626 : focus.tone === 'ok' ? 0x16803c : 0x0e5cad);
     } else {
@@ -703,9 +832,14 @@ export function createScene3D(containerEl, overlayEl) {
     camState.currentLook.lerp(camState.targetLook, camK);
     camera.position.copy(camState.currentPos);
     camera.lookAt(camState.currentLook);
+    // névoa acompanha a distância: o assunto nunca fica desbotado, nem de longe (celular, pátio, Livre afastado)
+    const distAlvo = camState.currentPos.distanceTo(camState.currentLook);
+    scene.fog.near = Math.max(48, distAlvo + 12);
+    scene.fog.far = Math.max(115, scene.fog.near + 70);
   }
 
   let pinosColocados = [];
+  let raioAnel = 0.9;
   function updateOverlayPins() {
     if (!overlayEl) return;
     const w = containerEl.clientWidth || 960;
@@ -714,7 +848,7 @@ export function createScene3D(containerEl, overlayEl) {
 
     const pinsVis = [];
     if (focus && focus.label && focusMat.opacity > 0) {
-      pinsVis.push({ pos: [focusRing.position.x, focusRing.position.y + 0.9, focusRing.position.z], badge: '👁', label: focus.label, tone: focus.tone || 'focus', foco: true });
+      pinsVis.push({ pos: [focusRing.position.x, focusRing.position.y + raioAnel + 0.25, focusRing.position.z], badge: '👁', label: focus.label, tone: focus.tone || 'focus', foco: true });
     }
     // ordem de prioridade na disputa por espaço: foco, alerta vermelho, alerta amarelo, o resto
     const peso = (p) => (p.foco ? 0 : p.tone === 'danger' ? 1 : p.tone === 'warn' ? 2 : 3);
@@ -783,8 +917,32 @@ export function createScene3D(containerEl, overlayEl) {
       }
       sujeito = { x0, y0, x1, y1 };
     }
-    const fp = focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null;
-    return { w, h, insets: { ...insets }, sujeito, foco: fp ? proj(fp) : null, pinos: pinosColocados.map((p) => ({ ...p })), alertasAtivos: activePins.filter((p) => p.tone === 'danger' || p.tone === 'warn').length, camY: camera.position.y };
+    const bf = focus ? caixaDoFoco(focus.key) : null;
+    const fp = bf ? bf.getCenter(new V3()) : (focus && FOCUS[focus.key] ? FOCUS[focus.key]() : null);
+    let peca = null;
+    if (bf) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (let i = 0; i < 8; i++) {
+        const p = proj(new V3(i & 1 ? bf.max.x : bf.min.x, i & 2 ? bf.max.y : bf.min.y, i & 4 ? bf.max.z : bf.min.z));
+        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      }
+      // visível: 5 pontos da peça (centro e 4 internos); cada raio da câmera não pode bater em outra coisa antes
+      const c = bf.getCenter(new V3()), sz = bf.getSize(new V3()).multiplyScalar(0.3), folga = bf.clone().expandByScalar(0.2);
+      const amostras = [c, c.clone().add(new V3(sz.x, sz.y, sz.z)), c.clone().add(new V3(-sz.x, sz.y, -sz.z)), c.clone().add(new V3(sz.x, -sz.y, -sz.z)), c.clone().add(new V3(-sz.x, -sz.y, sz.z))];
+      let vistos = 0;
+      const tapadoPor = [];
+      for (const a of amostras) {
+        const d = a.clone().sub(camera.position), dist = d.length();
+        raio.set(camera.position, d.normalize()); raio.far = dist + 0.5;
+        const hit = raio.intersectObjects(scene.children, true).find(bloqueiaVista);
+        if (!hit || folga.containsPoint(hit.point) || hit.distance >= dist - 0.25) vistos++;
+        else tapadoPor.push(`${hit.object.geometry ? hit.object.geometry.type : '?'} em ${hit.point.toArray().map((n) => n.toFixed(2)).join(',')}`);
+      }
+      raio.far = Infinity;
+      peca = { x0, y0, x1, y1, visivel: vistos / amostras.length, tapadoPor, camara: camera.position.toArray().map((n) => +n.toFixed(2)),
+               caixa: [bf.min.toArray().map((n) => +n.toFixed(2)), bf.max.toArray().map((n) => +n.toFixed(2))] };
+    }
+    return { w, h, insets: { ...insets }, sujeito, foco: fp ? proj(fp) : null, peca, preset: camState.preset, pinos: pinosColocados.map((p) => ({ ...p })), alertasAtivos: activePins.filter((p) => p.tone === 'danger' || p.tone === 'warn').length, camY: camera.position.y };
   }
 
   // Loop 60fps
@@ -814,6 +972,7 @@ export function createScene3D(containerEl, overlayEl) {
   return {
     syncFromState,
     setCameraPreset,
+    getCameraPreset: () => camState.preset,
     focusOn,
     setSafeInsets,
     medirEnquadramento,

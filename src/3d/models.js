@@ -560,12 +560,20 @@ export function buildDock3D() {
     new THREE.BoxGeometry(0.22, 0.68, 0.54),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 })
   );
-  cabBody.position.set(dockFaceX + 0.42, 2.65, 2.85);
+  // na face externa da parede direita, à altura de quem está no chão: o motorista guarda a chave ali, à vista
+  cabBody.position.set(dockFaceX - 0.11, 1.75, 3.3);
   root.add(cabBody);
+  // placa escura atrás da caixa: o claviculário branco se destaca da parede clara de longe
+  const cabPlaca = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.92, 0.78),
+    new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.6 })
+  );
+  cabPlaca.position.set(dockFaceX - 0.015, 1.75, 3.3);
+  root.add(cabPlaca);
 
   const cabLedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.9 });
   const cabLed = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), cabLedMat);
-  cabLed.position.set(dockFaceX + 0.55, 2.85, 2.85);
+  cabLed.position.set(dockFaceX - 0.23, 1.95, 3.3);
   root.add(cabLed);
 
   // Chave dourada dentro/fora do claviculário
@@ -573,7 +581,8 @@ export function buildDock3D() {
     new THREE.TorusGeometry(0.09, 0.03, 8, 16),
     new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.25 })
   );
-  keyMesh.position.set(dockFaceX + 0.55, 2.55, 2.85);
+  keyMesh.position.set(dockFaceX - 0.24, 1.6, 3.3);
+  keyMesh.rotation.y = Math.PI / 2;
   root.add(keyMesh);
 
   // === ÁREA DE SEGREGAÇÃO (Etapa 8) ===
@@ -625,6 +634,7 @@ export function buildDock3D() {
     greenLensPos: greenLens.position.clone(),
     cabLedMat,
     keyMesh,
+    cabBody,
     segZone,
     segBorder
   };

@@ -6,7 +6,10 @@ Para cada tela (celular 375×812, computador 1366×768 e 1280×720) e cada etapa
   C3  em cada tarefa, o ponto em foco fica dentro da área livre, com 8% de margem;
   C4  os pinos não se sobrepõem e ficam dentro da área livre;
   C5  a câmera fica acima do chão (y > 1 m);
-  C6  todo alerta ativo (vermelho ou amarelo) continua visível em qualquer foco.
+  C6  todo alerta ativo (vermelho ou amarelo) continua visível em qualquer foco;
+  C7  a peça em foco não fica tapada: pelo menos 3 de 5 raios da câmera chegam nela sem bater em outra coisa;
+  C8  a peça em foco aparece grande: o maior lado dela na tela tem pelo menos 15% do menor lado da área livre;
+  C9  câmera livre: no modo Livre, tocar nas tarefas não move a câmera.
 Com --fixa mede o modo de comparação (câmeras fixas antigas): deve reprovar.
 Uso: python scripts/medir_camera.py <url-base> [--fixa]
 """
@@ -28,7 +31,7 @@ JS_MEDIR = """async ({step, fixa}) => {
   const focos = [];
   for (const t of tarefas) {
     A.scene3d.focusOn(t.foco, t.rotulo); A.snapNow(); await espera(); A.snapNow(); await espera();
-    const m = A.medirEnquadramento(); focos.push({foco: t.foco, ponto: m.foco, pinos: m.pinos, alertas: m.alertasAtivos, w: m.w, h: m.h, insets: m.insets, camY: m.camY});
+    const m = A.medirEnquadramento(); focos.push({foco: t.foco, ponto: m.foco, peca: m.peca, pinos: m.pinos, alertas: m.alertasAtivos, w: m.w, h: m.h, insets: m.insets, camY: m.camY});
   }
   return {geral, focos};
 }"""
@@ -38,8 +41,9 @@ def sobrepoe(a, b):
     return a["l"] < b["l"] + b["w"] - 1 and a["l"] + a["w"] - 1 > b["l"] and a["t"] < b["t"] + b["h"] - 1 and a["t"] + a["h"] - 1 > b["t"]
 
 
-falhas = {"C1": [], "C2": [], "C3": [], "C4": [], "C5": [], "C6": []}
+falhas = {"C1": [], "C2": [], "C3": [], "C4": [], "C5": [], "C6": [], "C7": [], "C8": [], "C9": []}
 ocupacoes = []
+tamanhos = []
 com_alerta = []
 with sync_playwright() as pw:
     nav = pw.chromium.launch(args=["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"])
@@ -70,6 +74,16 @@ with sync_playwright() as pw:
                 mx, my = 0.08 * (dir_ - esq), 0.08 * (bot - top)
                 if not p or p["x"] < esq + mx or p["x"] > dir_ - mx or p["y"] < top + my or p["y"] > bot - my:
                     falhas["C3"].append(f"{tela} e{step} {f['foco']} em {round(p['x']) if p else '-'},{round(p['y']) if p else '-'}")
+                pc = f.get("peca")
+                if not pc and not FIXA:
+                    falhas["C7"].append(f"{tela} e{step} {f['foco']} sem peça mensurável")
+                if pc:
+                    if pc["visivel"] < 0.6:
+                        falhas["C7"].append(f"{tela} e{step} {f['foco']} visível {pc['visivel']:.1f}")
+                    lado = max(pc["x1"] - pc["x0"], pc["y1"] - pc["y0"]) / min(dir_ - esq, bot - top)
+                    tamanhos.append((lado, f"{tela} e{step} {f['foco']}"))
+                    if lado < 0.15:
+                        falhas["C8"].append(f"{tela} e{step} {f['foco']} {lado:.2f}")
                 pins = f["pinos"]
                 vistos = sum(1 for x in pins if x.get("alerta"))
                 if f["alertas"]:
@@ -82,6 +96,17 @@ with sync_playwright() as pw:
                         falhas["C4"].append(f"{tela} e{step} {f['foco']} pino fora"); break
                     if any(sobrepoe(a, b) for b in pins[i + 1:]):
                         falhas["C4"].append(f"{tela} e{step} {f['foco']} pinos sobrepostos"); break
+        if not FIXA:   # C9: no modo Livre, as tarefas não puxam a câmera
+            livre = pg.evaluate("""async () => { const A = window.__IMEDIATO_APP__, e = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              A.goToStep(6, true); A.snapNow(); await e(); A.scene3d.setCameraPreset('free', 6); A.snapNow(); await e();
+              const antes = A.medirEnquadramento().camY + ':' + JSON.stringify(A.medirEnquadramento().sujeito);
+              for (const b of document.querySelectorAll('#panel-controls .ctrl')) { b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); A.snapNow(); await e(); }
+              const pos = A.medirEnquadramento();
+              const depois = pos.camY + ':' + JSON.stringify(pos.sujeito);
+              A.scene3d.setCameraPreset('auto', 6);
+              return {igual: antes === depois, preset: pos.preset}; }""")
+            if not livre["igual"] or livre["preset"] != "free":
+                falhas["C9"].append(f"{tela} {livre}")
         pg.close()
     nav.close()
 
@@ -92,5 +117,8 @@ for k, v in falhas.items():
     total += len(v)
     print(("PASS " if not v else "FAIL ") + k + f" | {len(v)} casos" + ("" if not v else " | " + json.dumps(v[:6], ensure_ascii=False)))
 print(f"focos medidos com alerta ativo (C6 tem o que medir): {len(com_alerta)}")
+if tamanhos:
+    tamanhos.sort()
+    print(f"peça em foco, maior lado / área livre: menor {tamanhos[0][0]:.2f} ({tamanhos[0][1]}), mediana {tamanhos[len(tamanhos) // 2][0]:.2f}")
 print("TOTAL de casos reprovados:", total)
 sys.exit(1 if total else 0)

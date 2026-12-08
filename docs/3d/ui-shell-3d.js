@@ -185,8 +185,9 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
               <button type="button" class="t3d-btn" data-cam="side">Lateral</button>
               <button type="button" class="t3d-btn" data-cam="top">Topo</button>
               <button type="button" class="t3d-btn" data-cam="dock">Doca</button>
+              <button type="button" class="t3d-btn t3d-livre" data-cam="free" title="A câmera fica onde você deixar: gire, mova e aproxime à vontade">🔓 Livre</button>
               <span class="t3d-sep"></span>
-              <button type="button" class="t3d-btn" id="btn-cutaway" title="Deixa a parede do baú transparente para ver a carga">Ver por dentro</button>
+              <button type="button" class="t3d-btn" id="btn-cutaway" title="Deixa a parede do baú transparente para ver a carga">Por dentro</button>
               <button type="button" class="t3d-btn t3d-tour" id="btn-tour">▶ Demonstração</button>
             </div>
             <div class="hint-3d">Arraste para girar · role para aproximar</div>
@@ -251,7 +252,7 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
             <li><strong>Toque numa tarefa</strong>: a câmera vai até a peça certa.</li>
             <li><strong>Errou?</strong> O painel explica o que faltou. A etapa só libera quando tudo está seguro.</li>
           </ol>
-          <p class="modal-dica">Arraste a cena para girar e role para aproximar. <strong>▾</strong> recolhe o painel; <strong>E se der errado?</strong> mostra o erro comum da etapa.</p>
+          <p class="modal-dica">Arraste a cena para girar; com dois dedos (ou botão direito) você move, e com pinça (ou a roda) aproxima. <strong>🔓 Livre</strong> deixa a câmera onde você quiser. <strong>▾</strong> recolhe o painel; <strong>E se der errado?</strong> mostra o erro comum da etapa.</p>
           <button type="button" class="btn btn-primary btn-grande" id="intro-start">Começar</button>
         </div>
       </div>
@@ -335,13 +336,14 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
     controlsEl.querySelectorAll('.ctrl').forEach((bloco) => {
       const t = lista[Number(bloco.dataset.ctrl)];
       const input = bloco.querySelector('input');
-      const focar = () => {
+      const focar = (passivo) => {
         controlsEl.querySelectorAll('.ctrl.ativo').forEach((b) => b.classList.remove('ativo'));
         bloco.classList.add('ativo');
-        scene3d.focusOn(t.foco, limpar(rotuloDe(t, store.getState())), tarefaOk(t, store.getState()) ? 'ok' : '');
+        scene3d.focusOn(t.foco, limpar(rotuloDe(t, store.getState())), tarefaOk(t, store.getState()) ? 'ok' : '', { passivo });
       };
-      bloco.addEventListener('pointerenter', focar);
-      input.addEventListener('focus', focar);
+      bloco.addEventListener('pointerenter', () => focar(true));   // só passar o mouse: marca a peça sem puxar a câmera
+      input.addEventListener('focus', () => focar(false));
+      bloco.addEventListener('pointerdown', () => focar(false));
       const agir = () => {
         pararDemo();
         const valor = input.type === 'checkbox' ? input.checked : Number(input.value);
@@ -449,6 +451,8 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
     }
 
     btnPrev.disabled = idx <= 0;
+    const modoCam = scene3d.getCameraPreset();   // a troca de etapa volta a câmera para "Etapa" (fora do modo livre)
+    camButtons.forEach((b) => b.classList.toggle('active', b.dataset.cam === modoCam));
     const ultima = idx === allowedSteps.length - 1;
     btnNext.textContent = ultima ? 'Concluir ✓' : 'Próximo →';
     btnNext.classList.toggle('pronto', gate.ok);

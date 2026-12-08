@@ -881,3 +881,8 @@ html, body { height: 100%; overflow: hidden; }
 @media (max-width: 900px) and (min-width: 761px) {
   .panel-card.recolhido { bottom: 10px; }
 }
+
+/* câmera: botões um pouco mais justos (cabe o Livre ao lado da linha do tempo) */
+.toolbar-3d .t3d-btn { padding: 4px 7px; }
+.t3d-btn.t3d-livre.active { background: #1E293B; color: #FFFFFF; border-color: #1E293B; }
+.canvas-3d-host canvas { touch-action: none; }
