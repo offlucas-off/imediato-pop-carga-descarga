@@ -71,7 +71,7 @@ async function runAudit() {
   checks.push('Carreta 3D 15,0 m · 3 eixos · 28 paletes PBR · Doca + Rampa 3D + Portas 3D + Empilhadeira 3D');
 
   // 2. Validar bundle Three.js local (zero CDN)
-  for (const rel of ['vendor/three.module.js', 'vendor/three.core.js', '3d/models.js', '3d/scene3d.js', '3d/ui-shell-3d.js']) {
+  for (const rel of ['vendor/three.module.js', 'vendor/three.core.js', '3d/models.js', '3d/cenario.js', '3d/scene3d.js', '3d/ui-shell-3d.js']) {
     if (!fs.existsSync(path.join(DIST, rel))) {
       failures.push(`Arquivo 3D ausente em dist/: ${rel}`);
     }
@@ -125,6 +125,7 @@ async function main() {
   }
   copyFileEnsure('src/core/state.js', 'core/state.js');
   copyFileEnsure('src/3d/models.js', '3d/models.js');
+  copyFileEnsure('src/3d/cenario.js', '3d/cenario.js');
   copyFileEnsure('src/3d/scene3d.js', '3d/scene3d.js');
   copyFileEnsure('src/3d/ui-shell-3d.js', '3d/ui-shell-3d.js');
 

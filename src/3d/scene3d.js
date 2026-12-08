@@ -4,6 +4,7 @@
  */
 
 import * as THREE from '../vendor/three.module.js';
+import { buildCenario3D } from './cenario.js';
 import { computeAxleMetrics, evaluateStepGate } from '../core/state.js';
 import {
   buildEnvironment3D,
@@ -76,7 +77,8 @@ export function createScene3D(containerEl, overlayEl) {
   const forklift = buildForklift3D();
   const leadVehicle = buildLeadVehicle3D();
 
-  scene.add(env.root, truck.root, dock.root, forklift.root, leadVehicle);
+  const cenario = buildCenario3D();
+  scene.add(env.root, cenario.root, truck.root, dock.root, forklift.root, leadVehicle);
 
   // Estado de câmera orbital suave
   const camState = {
@@ -152,7 +154,7 @@ export function createScene3D(containerEl, overlayEl) {
     noChao();
   }
   tela.addEventListener('pointerdown', (e) => {
-    if (tela.setPointerCapture) tela.setPointerCapture(e.pointerId);
+    try { tela.setPointerCapture(e.pointerId); } catch (_) { /* ponteiro sintético (teste) ou já solto */ }
     ponteiros.set(e.pointerId, { x: e.clientX, y: e.clientY });
     tomarControle();
     if (ponteiros.size >= 2) {
@@ -506,6 +508,12 @@ export function createScene3D(containerEl, overlayEl) {
     env.yardGroup.visible = step === 4;
     leadVehicle.visible = step === 2;
     forklift.root.visible = step === 9;
+    // mundo em volta de cada etapa
+    cenario.garagem.visible = step === 1;
+    cenario.rodovia.visible = step === 2 || step === 3;
+    cenario.descanso.visible = step === 3;
+    cenario.portaria.visible = step === 4;
+    cenario.cd.visible = step >= 5;
     dock.segZone.visible = step === 8;
     dock.segBorder.visible = step === 8;
 
@@ -735,6 +743,7 @@ export function createScene3D(containerEl, overlayEl) {
           d.position.x += dt * spd;
           if (d.position.x > 48) d.position.x -= 104;
         }
+        cenario.rolar(dt * spd);   // árvores, defensa, postes e placas andam junto com as faixas
       }
     }
 

@@ -5,7 +5,9 @@
  *   Y: vertical (y = 0 é o asfalto do pátio; y = 1.30 é o assoalho do baú e a plataforma da doca)
  *   Z: lateral (z = 0 é o eixo central da carreta/doca)
  *
- * Sem figuras humanas e sem logos de clientes.
+ * Sem figuras humanas. Única marca: a da própria Imediato, na pintura da frota (cabine branca e
+ * carreta sider de lona azul com «IMEDIATO Transportes», conferida em foto da frota de 2023),
+ * desenhada em canvas, sem arquivo de logo copiado.
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -57,6 +59,80 @@ function makeGlowSpriteTexture(rgbaCenter, rgbaEdge) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
+}
+
+// === PINTURA DA FROTA IMEDIATO (canvas, sem imagem externa) ===
+const AZUL_IMEDIATO = '#1f43a3';
+function texturaCanvas(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// Lona lateral da carreta sider (15 m × 2,8 m): frente branca com o número da frota, lona azul com pregas,
+// catracas de tensão embaixo, «IMEDIATO Transportes» em branco e traços curvos perto da traseira.
+const lonaCache = {};
+// ladoDeLa: lona do lado −Z. Vista de fora, a frente do caminhão fica à direita; o texto continua legível
+// e o painel branco da frente e os traços curvos trocam de ponta.
+export function lonaImediato(ladoDeLa = false) {
+  const k = ladoDeLa ? 'l' : 'c';
+  return lonaCache[k] || (lonaCache[k] = makeSiderTexture(ladoDeLa));
+}
+function makeSiderTexture(ladoDeLa) {
+  const W = 2048, H = 384, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const X = (x) => (ladoDeLa ? W - x : x);              // espelha só as posições, nunca as letras
+  const frente = 150;                                    // ~1,1 m de painel branco junto à frente da carreta
+  const grad = g.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#2a52b5'); grad.addColorStop(0.55, AZUL_IMEDIATO); grad.addColorStop(1, '#16378f');
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  for (let x = 10; x < W; x += 30) {                     // pregas da lona
+    g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(x, 0, 11, H);
+    g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(x + 11, 0, 3, H);
+  }
+  g.fillStyle = '#f4f6f9'; g.fillRect(ladoDeLa ? W - frente : 0, 0, frente, H);
+  g.fillStyle = '#d42a2a';                               // faixas refletivas nos postes da frente e de trás
+  g.fillRect(ladoDeLa ? W - frente : frente - 6, 18, 6, H - 36);
+  g.fillRect(ladoDeLa ? 0 : W - 6, 18, 6, H - 36);
+  g.fillStyle = AZUL_IMEDIATO; g.font = '700 46px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center';
+  g.fillText('1977', X(75), 74);                         // número da frota no painel branco
+  g.fillStyle = '#cfd6e0';
+  for (let x = frente + 26; x < W - 20; x += 62) g.fillRect(X(x) - (ladoDeLa ? 13 : 0), H - 34, 13, 30);   // catracas
+  g.fillStyle = '#ffffff';
+  g.font = '800 156px "Segoe UI", Arial, sans-serif';
+  const larg = g.measureText('IMEDIATO').width;
+  const cx = X(1010 + larg / 2);
+  g.fillText('IMEDIATO', cx, 214);
+  g.save(); g.translate(cx - larg / 2 + 150, 52); g.rotate(-0.5); g.fillRect(0, 0, 58, 13); g.restore();   // traço do É estilizado
+  g.font = '500 72px "Segoe UI", Arial, sans-serif'; g.textAlign = 'left';
+  g.fillText('Transportes', cx - larg / 2 + 8, 300);
+  g.lineCap = 'round';
+  g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = 10;
+  g.beginPath(); g.moveTo(X(1840), H - 30); g.quadraticCurveTo(X(1880), 210, X(1990), 40); g.stroke();
+  g.strokeStyle = 'rgba(150,200,255,0.9)'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(X(1890), H - 30); g.quadraticCurveTo(X(1935), 230, X(2030), 90); g.stroke();
+  return texturaCanvas(c);
+}
+
+// Adesivo da porta da cabine: número da frota na vertical, junto à quina da frente, e logo pequeno.
+// frenteEsquerda: o lado da porta em que fica a frente do caminhão, visto de fora.
+function makeDoorDecalTexture(frenteEsquerda) {
+  const W = 512, H = 448, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.strokeStyle = 'rgba(100,116,139,0.55)'; g.lineWidth = 5;
+  g.strokeRect(70, 6, W - 120, H - 12);                     // recorte da porta
+  g.fillStyle = AZUL_IMEDIATO; g.font = '800 76px "Segoe UI", Arial, sans-serif'; g.textAlign = 'center';
+  const xn = frenteEsquerda ? 34 : W - 34;
+  '1977'.split('').forEach((d, i) => g.fillText(d, xn, 120 + i * 78));
+  const xl = W / 2 + (frenteEsquerda ? 30 : -30);
+  g.font = '800 62px "Segoe UI", Arial, sans-serif'; g.fillText('IMEDIATO', xl, 236);
+  g.font = '500 34px "Segoe UI", Arial, sans-serif'; g.fillText('Transportes', xl, 282);
+  g.strokeStyle = '#6aa8ff'; g.lineWidth = 7;
+  g.beginPath(); g.ellipse(xl, 230, 165, 62, -0.12, 0.25 * Math.PI, 1.05 * Math.PI); g.stroke();
+  return texturaCanvas(c);
 }
 
 function makeWheel(radius = 0.52, width = 0.34) {
@@ -129,7 +205,6 @@ export function buildTruck3D() {
 
   const bodyWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42, metalness: 0.08 });
   const cabWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.38, metalness: 0.12 });
-  const accentBlue = new THREE.MeshStandardMaterial({ color: 0x0e5cad, roughness: 0.35, metalness: 0.18 });
   const chassisMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.45 });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.65 });
 
@@ -176,37 +251,83 @@ export function buildTruck3D() {
     }
   }
 
-  // Cabine
+  // Cabine alta branca (cavalo 6x2 da frota), com teto alto, para-sol, grade, para-choque, espelhos e degraus
   const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.45, 2.48), cabWhite);
   cab.position.set(-17.8, 2.22, 0);
   cab.castShadow = true;
   cab.receiveShadow = true;
   tractorGroup.add(cab);
 
-  // Teto aerodinâmico (defletor)
-  const deflector = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 2.36), cabWhite);
-  deflector.position.set(-17.5, 3.65, 0);
-  deflector.rotation.z = -0.18;
-  deflector.castShadow = true;
-  tractorGroup.add(deflector);
+  const highRoof = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.62, 2.4), cabWhite);
+  highRoof.position.set(-17.68, 3.75, 0);
+  highRoof.castShadow = true;
+  tractorGroup.add(highRoof);
+  const roofNose = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 2.36), cabWhite);
+  roofNose.position.set(-18.9, 3.68, 0);
+  roofNose.rotation.z = 0.35;
+  tractorGroup.add(roofNose);
+
+  const trimDark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.55, metalness: 0.3 });
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 2.36), trimDark);
+  visor.position.set(-19.14, 3.32, 0);
+  tractorGroup.add(visor);
 
   // Para-brisa e janelas laterais
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 2.16), glassMat);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 2.24), glassMat);
   windshield.position.set(-19.1, 2.75, 0);
   tractorGroup.add(windshield);
 
-  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 2.52), glassMat);
-  sideWin.position.set(-18.1, 2.75, 0);
+  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.82, 2.52), glassMat);
+  sideWin.position.set(-18.2, 2.78, 0);
   tractorGroup.add(sideWin);
 
-  // Grade frontal e faixa azul de acento
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 1.8), chassisMat);
-  grille.position.set(-19.11, 1.65, 0);
+  // Grade com lâminas azul-escuras e para-choque
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 1.8), chassisMat);
+  grille.position.set(-19.11, 1.72, 0);
   tractorGroup.add(grille);
+  const lamina = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.3, metalness: 0.6 });
+  for (const gy of [1.46, 1.64, 1.82, 2.0]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 1.72), lamina);
+    l.position.set(-19.17, gy, 0);
+    tractorGroup.add(l);
+  }
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, 2.5), cabWhite);
+  bumper.position.set(-19.06, 0.9, 0);
+  bumper.castShadow = true;
+  tractorGroup.add(bumper);
+  const bumperLow = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 2.3), trimDark);
+  bumperLow.position.set(-19.08, 0.62, 0);
+  tractorGroup.add(bumperLow);
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.24, 2.51), accentBlue);
-  stripe.position.set(-17.8, 1.72, 0);
-  tractorGroup.add(stripe);
+  for (const side of [-1, 1]) {
+    const braco = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.34), trimDark);
+    braco.position.set(-19.02, 3.02, side * 1.38);
+    const espelho = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.56, 0.2), trimDark);
+    espelho.position.set(-19.06, 2.78, side * 1.56);
+    const degrau1 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.22), trimDark);
+    degrau1.position.set(-17.95, 0.6, side * 1.2);
+    const degrau2 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.2), trimDark);
+    degrau2.position.set(-17.95, 0.98, side * 1.25);
+    const paralama = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.42), trimDark);
+    paralama.position.set(-18.1, 1.1, side * 1.1);
+    tractorGroup.add(braco, espelho, degrau1, degrau2, paralama);
+    // adesivo da porta (frota Imediato), colado na lateral da cabine
+    const decal = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 1.09),
+      new THREE.MeshStandardMaterial({ map: makeDoorDecalTexture(side > 0), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 })
+    );
+    decal.position.set(-17.95, 1.82, side * 1.245);
+    if (side < 0) decal.rotation.y = Math.PI;
+    tractorGroup.add(decal);
+  }
+
+  // Tanque de combustível prateado no lado oposto ao extintor (não tapa o extintor nem os calços a bordo)
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xd7dde5, roughness: 0.25, metalness: 0.85 });
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.2, 20), tankMat);
+  tank.rotation.z = Math.PI / 2;
+  tank.position.set(-16.3, 0.82, -1.0);
+  tank.castShadow = true;
+  tractorGroup.add(tank);
 
   // Faróis 3D com feixe volumétrico
   const headlightMeshes = [];
@@ -262,29 +383,65 @@ export function buildTruck3D() {
   frontWall.castShadow = true;
   root.add(frontWall);
 
-  const farWall = new THREE.Mesh(new THREE.BoxGeometry(15.0, 2.8, 0.12), bodyWhite);
+  // Lonas laterais azuis da sider: textura só na face de fora; por dentro, cinza claro (a carga se lê melhor)
+  const lonaTex = lonaImediato();
+  const lonaFora = new THREE.MeshStandardMaterial({ map: lonaImediato(true), roughness: 0.62, metalness: 0.02 });
+  const lonaDentro = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+  // BoxGeometry: faces +x, -x, +y, -y, +z, -z
+  const farWall = new THREE.Mesh(new THREE.BoxGeometry(15.0, 2.8, 0.12), [lonaDentro, lonaDentro, lonaDentro, lonaDentro, lonaDentro, lonaFora]);
   farWall.position.set(-7.5, 2.7, -1.24);
   farWall.castShadow = true;
   farWall.receiveShadow = true;
   root.add(farWall);
 
-  // Parede próxima (+Z) e teto são materiais clonados para fade suave em cutaway!
-  const cutawayMat = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    roughness: 0.42,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 1.0
-  });
-  const nearWall = new THREE.Mesh(new THREE.BoxGeometry(15.0, 2.8, 0.12), cutawayMat);
+  // Parede próxima (+Z) e teto ficam transparentes no corte ("Por dentro"): todos os materiais deles desbotam juntos
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5, metalness: 0.05, transparent: true, opacity: 1.0 });
+  const lonaForaCorte = new THREE.MeshStandardMaterial({ map: lonaTex, roughness: 0.62, metalness: 0.02, transparent: true, opacity: 1.0 });
+  const lonaDentroCorte = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7, transparent: true, opacity: 1.0 });
+  const cutawayMat = {
+    get opacity() { return roofMat.opacity; },
+    // no corte, a lona de fora some por inteiro (o logo não fica fantasma por cima da carga); teto e forro ficam leves
+    set opacity(v) {
+      roofMat.opacity = v; lonaDentroCorte.opacity = v;
+      lonaForaCorte.opacity = Math.max(0, Math.min(1, (v - 0.13) / 0.87));
+      lonaForaCorte.visible = lonaForaCorte.opacity > 0.01;
+    }
+  };
+  const nearWall = new THREE.Mesh(new THREE.BoxGeometry(15.0, 2.8, 0.12), [lonaForaCorte, lonaDentroCorte, lonaDentroCorte, lonaDentroCorte, lonaForaCorte, lonaDentroCorte]);
   nearWall.position.set(-7.5, 2.7, 1.24);
   nearWall.castShadow = true;
   root.add(nearWall);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.12, 2.6), cutawayMat);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.12, 2.6), roofMat);
   roof.position.set(-7.5, 4.04, 0);
   roof.castShadow = true;
   root.add(roof);
+
+  // Trilhos de alumínio da sider (em cima e embaixo, dos dois lados), postes traseiros, lanternas,
+  // para-choque traseiro (onde a trava da doca engata), para-lamas e protetor lateral do lado de lá
+  const aluMat = new THREE.MeshStandardMaterial({ color: 0x9aa5b4, roughness: 0.35, metalness: 0.7 });
+  const trilhoEscuro = new THREE.MeshStandardMaterial({ color: 0x27303d, roughness: 0.5, metalness: 0.4 });
+  for (const side of [-1, 1]) {
+    const topo = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.16, 0.06), trilhoEscuro);
+    topo.position.set(-7.5, 4.02, side * 1.32);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(15.0, 0.12, 0.05), aluMat);
+    base.position.set(-7.5, 1.33, side * 1.32);
+    const poste = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.84, 0.1), aluMat);
+    poste.position.set(-0.05, 2.7, side * 1.3);
+    const lanterna = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.34), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.8 }));
+    lanterna.position.set(0.02, 0.98, side * 0.92);
+    const aba = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.56), trilhoEscuro);
+    aba.position.set(-1.15, 0.42, side * 1.12);
+    root.add(topo, base, poste, lanterna, aba);
+  }
+  const paraChoque = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.3), trilhoEscuro);
+  paraChoque.position.set(-0.14, 0.62, 0);
+  root.add(paraChoque);
+  for (const py of [0.55, 0.85]) {
+    const protetor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.1, 0.04), aluMat);
+    protetor.position.set(-8.7, py, -1.22);   // só do lado de lá: do lado da câmera tapava calços e rodas
+    root.add(protetor);
+  }
 
   // === PORTAS TRASEIRAS 3D ARTICULADAS NAS DOBRADIÇAS ===
   const doorMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45, metalness: 0.15 });

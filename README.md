@@ -101,6 +101,27 @@ Resultado: 0 reprovados em C1–C9 nas 3 telas, com a peça em foco entre 0,18 e
 
 A régua didática ganhou o G12: as peças flutuantes não se sobrepõem. Ela reprova quando se força a barra de câmera para o canto.
 
+### Caminhão da frota e cenários (08/12/2026)
+
+- **Etapa 9**: a câmera não persegue mais a empilhadeira. Os focos da empilhadeira e da zona enquadram o percurso inteiro, parado; no foco do garfo, a empilhadeira estaciona. O novo portão **C10** da régua de câmera confere, com a animação ligada, que a câmera fica parada depois de chegar ao foco (no máximo 5 cm em 1,5 s), no computador e no celular. Antes: 5,33 m. Depois: 0,007 m.
+- **Caminhão Imediato**: pintura conferida em foto da frota (2023).
+  - Cabine: branca e alta, com o número da frota na vertical e o logo na porta.
+  - Carreta: sider de lona azul (#1f43a3), com «IMEDIATO Transportes» em branco, painel branco na frente, traços curvos, catracas, trilhos e lanternas.
+  - Tudo é desenhado em canvas (`src/3d/models.js`), sem arquivo de logo.
+  - No modo «Por dentro», a lona de fora some por inteiro para não ficar fantasma sobre a carga.
+- **Cenários** (`src/3d/cenario.js`):
+  - garagem da base com frota estacionada (etapa 1);
+  - rodovia com pista, defensa, árvores, morros e placas, que andam junto com as faixas (etapas 2 e 3);
+  - ponto de parada com cobertura e prédio de apoio (etapa 3);
+  - portaria com cancela, alambrado, placa e pintura de 10 km/h, lombada e setas (etapa 4);
+  - centro de distribuição em corte, com docas vizinhas, frota encostada e porta-paletes com carga (etapas 5 a 12).
+- **Regras do cenário**:
+  - do lado da câmera (+Z), só pintura de piso e peças baixas;
+  - nada entra nos grupos que viram caixa de foco;
+  - peças repetidas saem em lote (InstancedMesh);
+  - sem figuras humanas;
+  - número só o do POP (10 km/h).
+
 ### Valores ainda a confirmar com a Imediato
 
 Distância de seguimento (3 s), limite de jornada (5h30 + pausa de 30 min, Lei 13.103/2015 e regra interna), velocidade no pátio e na saída (10 km/h), altura dos garfos (até 15 cm), limites de peso por eixo, número de pontos de amarração (7) e a resolução do CONTRAN de amarração, cor da marca e modelo da frota.
