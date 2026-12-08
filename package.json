@@ -1,0 +1,16 @@
+{
+  "name": "imediato-pop-carga-descarga",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Explicador interativo do POP Direção segura, carga e descarga de caminhões — Imediato Logística",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "audit": "node scripts/build.mjs --audit",
+    "print": "node scripts/print.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.52.0"
+  }
+}

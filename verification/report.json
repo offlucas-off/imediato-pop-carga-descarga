@@ -1,0 +1,36 @@
+{
+  "consoleErrors": [],
+  "test6NoChock": {
+    "passed": true,
+    "details": {
+      "res": {
+        "moved": false,
+        "reason": "Calço não posicionado"
+      },
+      "lockText": "Etapa travada: Calço não posicionado",
+      "currentStep": 6
+    }
+  },
+  "test6Pass": {
+    "passed": true,
+    "details": {
+      "res": {
+        "moved": true,
+        "step": 7
+      },
+      "currentStep": 7
+    }
+  },
+  "test10Overload": {
+    "passed": true,
+    "details": {
+      "res": {
+        "moved": false,
+        "reason": "Limite de peso excedido em Eixo 2 (9.4 t > 8.5 t) [CONFIRMAR por eixo]"
+      },
+      "pillText": "● BLOQUEADO · Carga 26 t · CG 67% · ALERTA DE EIXO",
+      "lockText": "Etapa travada: Limite de peso excedido em Eixo 2 (9.4 t > 8.5 t) [CONFIRMAR por eixo]",
+      "overGauges": 2
+    }
+  }
+}

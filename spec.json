@@ -1,0 +1,256 @@
+{
+  "meta": {
+    "company": "Imediato",
+    "companyContext": "Imediato Logística (Ribeirão Preto/SP)",
+    "popTitle": "Direção segura, carga e descarga de caminhões",
+    "locale": "pt-BR",
+    "theme": "light",
+    "version": "1.0.0"
+  },
+  "canvas": {
+    "viewBox": { "width": 1200, "height": 680 },
+    "origin": { "x": 600, "y": 410 },
+    "scalePxPerMeter": 26,
+    "isoAnglesDeg": { "x": 30, "y": 150 },
+    "cos30": 0.8660254037844386,
+    "sin30": 0.5
+  },
+  "palette": {
+    "bg": "#F4F6F9",
+    "surface": "#FFFFFF",
+    "surfaceAlt": "#EDF1F6",
+    "border": "#D2DAE4",
+    "borderStrong": "#9AA8B8",
+    "ink": "#182230",
+    "inkMuted": "#526275",
+    "accent": "#0E5CAD",
+    "accentSoft": "#DCEBFA",
+    "accentNote": "[CONFIRMAR cor da marca Imediato]",
+    "ok": "#16803C",
+    "okSoft": "#DCFCE7",
+    "warn": "#B45309",
+    "warnSoft": "#FEF3C7",
+    "danger": "#C81E1E",
+    "dangerSoft": "#FEE2E2",
+    "asphalt": "#DCE1E8",
+    "asphaltDark": "#C8D0DC",
+    "concrete": "#E9EEF4",
+    "concreteTop": "#F3F6FA",
+    "concreteSide": "#D2DBE6",
+    "concreteFront": "#C0CBD8",
+    "truckBodyTop": "#F8FAFC",
+    "truckBodyLeft": "#E2E8F0",
+    "truckBodyRight": "#CBD5E1",
+    "truckChassis": "#334155",
+    "truckCabTop": "#F1F5F9",
+    "truckCabLeft": "#DCE5F0",
+    "truckCabRight": "#BCC8D8",
+    "truckStripe": "#0E5CAD",
+    "wheel": "#1E293B",
+    "wheelRim": "#94A3B8",
+    "dockRamp": "#64748B",
+    "dockRampTop": "#94A3B8",
+    "dockCurtain": "#334155",
+    "dockBumper": "#1E293B",
+    "chock": "#F59E0B",
+    "palletWood": "#C89B63",
+    "palletWoodDark": "#A57944",
+    "boxTop": "#E2B887",
+    "boxLeft": "#D4A36E",
+    "boxRight": "#B88450",
+    "boxDamaged": "#EF4444",
+    "forkliftBody": "#EAB308",
+    "forkliftDark": "#B45309",
+    "forkliftMast": "#334155",
+    "exclusionHatch": "#DC2626",
+    "markerFill": "#0E5CAD",
+    "markerText": "#FFFFFF"
+  },
+  "dimensions": {
+    "trailer": {
+      "lengthM": 15.0,
+      "widthM": 2.6,
+      "boxHeightM": 2.8,
+      "floorZ": 1.3,
+      "totalHeightM": 4.1,
+      "axles": 3,
+      "axlePositionsFromRearM": [1.8, 3.1, 4.4],
+      "maxPallets": 28,
+      "modelNote": "[CONFIRMAR modelo da frota]"
+    },
+    "tractor": {
+      "lengthM": 4.2,
+      "widthM": 2.5,
+      "cabHeightM": 2.9,
+      "chassisZ": 0.95,
+      "wheelRadiusM": 0.52
+    },
+    "palletPBR": {
+      "lengthM": 1.2,
+      "widthM": 1.0,
+      "baseHeightM": 0.15,
+      "loadHeightM": 1.25
+    },
+    "dock": {
+      "platformZ": 1.3,
+      "platformWidthM": 8.0,
+      "platformDepthM": 7.0,
+      "doorWidthM": 2.8,
+      "doorHeightM": 3.0,
+      "rampLengthM": 2.2,
+      "rampWidthM": 2.1,
+      "bumperDepthM": 0.25,
+      "sealCurtainDepthM": 0.35
+    },
+    "forklift": {
+      "lengthM": 2.3,
+      "widthM": 1.15,
+      "heightM": 2.1,
+      "forkLengthM": 1.15,
+      "nominalCapacityKg": 2000,
+      "safeForkHeightCm": 15,
+      "safeForkHeightNote": "[CONFIRMAR: até 15 cm]"
+    },
+    "chock": {
+      "lengthM": 0.38,
+      "widthM": 0.24,
+      "heightM": 0.22
+    },
+    "exclusionZone": {
+      "marginBehindTrailerM": 2.4,
+      "marginSidesM": 1.4
+    }
+  },
+  "confirmPlaceholders": [
+    { "id": "fleet_model", "step": "Cena", "label": "Modelo da frota (carreta baú 3 eixos, 15 m, 28 paletes PBR)", "placeholder": "Carreta baú 3 eixos, 15 m, 28 paletes PBR [CONFIRMAR modelo da frota]" },
+    { "id": "brand_color", "step": "Visual", "label": "Cor de acento da marca Imediato", "placeholder": "#0E5CAD [CONFIRMAR cor da marca Imediato]" },
+    { "id": "following_distance", "step": "2", "label": "Distância mínima de seguimento na estrada", "placeholder": "3 s [CONFIRMAR: 3 s]" },
+    { "id": "driving_hours", "step": "3", "label": "Regra interna de jornada e pausa obrigatória (Lei 13.103/2015)", "placeholder": "5h30 contínua / 30 min pausa [CONFIRMAR regra interna e Lei 13.103/2015]" },
+    { "id": "yard_speed_in", "step": "4", "label": "Velocidade máxima no pátio (chegada)", "placeholder": "10 km/h [CONFIRMAR: 10 km/h]" },
+    { "id": "fork_travel_height", "step": "9", "label": "Altura máxima dos garfos em deslocamento", "placeholder": "15 cm [CONFIRMAR: até 15 cm]" },
+    { "id": "axle_weight_limit", "step": "10", "label": "Limite de peso por eixo", "placeholder": "Tração 10 t / Eixos traseiros 8,5 t cada [CONFIRMAR por eixo]" },
+    { "id": "lashing_interval", "step": "11", "label": "Intervalo de cintas e cantoneiras (a cada N paletes)", "placeholder": "A cada 4 paletes (7 pontos) [CONFIRMAR]" },
+    { "id": "contran_resolution", "step": "11", "label": "Resolução CONTRAN de amarração vigente", "placeholder": "Resolução CONTRAN nº 552/2015 (alterada pela 676/2017) [CONFIRMAR Resolução CONTRAN de amarração vigente]" },
+    { "id": "yard_speed_out", "step": "12", "label": "Velocidade máxima na saída do pátio", "placeholder": "10 km/h [CONFIRMAR] km/h" }
+  ],
+  "webglEmitters": [
+    "dock_traffic_light",
+    "truck_headlights",
+    "forklift_beacon"
+  ],
+  "mesh3dParts": [
+    "trailer_rear_doors",
+    "dock_leveler_ramp"
+  ],
+  "phases": [
+    {
+      "id": "A",
+      "slug": "fase-a",
+      "file": "fase-a.html",
+      "title": "Fase A — Direção segura",
+      "shortTitle": "Direção segura",
+      "steps": [1, 2, 3]
+    },
+    {
+      "id": "B",
+      "slug": "fase-b",
+      "file": "fase-b.html",
+      "title": "Fase B — Chegada e docagem",
+      "shortTitle": "Chegada e docagem",
+      "steps": [4, 5, 6, 7]
+    },
+    {
+      "id": "C",
+      "slug": "fase-c",
+      "file": "fase-c.html",
+      "title": "Fase C — Descarga",
+      "shortTitle": "Descarga",
+      "steps": [8, 9]
+    },
+    {
+      "id": "D",
+      "slug": "fase-d",
+      "file": "fase-d.html",
+      "title": "Fase D — Carregamento e saída",
+      "shortTitle": "Carregamento e saída",
+      "steps": [10, 11, 12]
+    }
+  ],
+  "stateSchema": {
+    "currentStep": 1,
+    "errorMode": false,
+    "reducedMotion": false,
+    "lockReason": "",
+    "step1": {
+      "tires": false,
+      "brakes": false,
+      "lights": false,
+      "tachograph": false,
+      "extinguisher": false,
+      "chocksOnBoard": false
+    },
+    "step2": {
+      "speedKmh": 78,
+      "followingSec": 3.6
+    },
+    "step3": {
+      "drivenMinutes": 330,
+      "pauseTaken": false
+    },
+    "step4": {
+      "yardSpeedKmh": 8,
+      "crosswalkClear": true,
+      "correctLane": true
+    },
+    "step5": {
+      "distanceToBumperM": 0.0,
+      "reverseAligned": true
+    },
+    "step6": {
+      "parkingBrake": false,
+      "engineOff": false,
+      "keyInCabinet": false,
+      "chocksPlaced": false,
+      "dockRestraint": false
+    },
+    "step7": {
+      "sealChecked": false,
+      "sealNumber": "IM-847291",
+      "doorsOpenPct": 0,
+      "rampDeployedPct": 0
+    },
+    "step8": {
+      "lashingInspected": false,
+      "damagedSegregated": false,
+      "damagedPalletIds": [4, 11]
+    },
+    "step9": {
+      "palletsRemoved": 0,
+      "forkHeightCm": 12,
+      "forkLoadKg": 1150,
+      "insideSpeedKmh": 5,
+      "exclusionClear": true
+    },
+    "step10": {
+      "zoneFrontTons": 8.0,
+      "zoneMidTons": 7.6,
+      "zoneRearTons": 7.4,
+      "heaviestAtBottom": true,
+      "loadedPallets": 28
+    },
+    "step11": {
+      "strapsSecured": 0,
+      "strapsRequired": 7,
+      "cornerProtectors": false
+    },
+    "step12": {
+      "doorsClosed": false,
+      "newSealApplied": false,
+      "newSealNumber": "IM-902418",
+      "restraintReleased": false,
+      "chocksRemoved": false,
+      "keyReturned": false,
+      "exitSpeedKmh": 8
+    }
+  }
+}
