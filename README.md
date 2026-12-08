@@ -72,6 +72,18 @@ python scripts/medir_camera.py http://127.0.0.1:5191/ --fixa   # câmeras fixas 
 
 6 critérios em 375×812 (celular), 1366×768 e 1280×720, nas 12 etapas e em cada tarefa: assunto inteiro na área livre, assunto ocupando pelo menos 55% dela, ponto em foco dentro da área com margem de 8%, pinos sem sobreposição e dentro da área, câmera acima do chão, todo alerta visível. Câmeras fixas antigas: 38 casos reprovados. Esta versão: 0.
 
+### Tela imersiva (08/12/2026)
+
+A cena 3D ocupa a tela inteira e a página não rola; o resto flutua sobre ela em peças compactas, e a câmera desconta cada peça ao enquadrar.
+
+- **Topo**: uma linha só, com a etapa, a situação (liberado ou bloqueado) e o menu **Fases ▾**.
+- **Computador**: painel de tarefas flutuante à direita (310 px, com rolagem própria, retorno e navegação presos embaixo); linha do tempo em pontos numerados e câmera na base.
+- **Celular**: folha de baixo com 36% da altura (objetivo em 2 linhas, tarefas, retorno e navegação presos); câmera vira o botão 🎥 no topo.
+- **▾ Recolher**: o painel fica só com progresso, retorno e navegação, e a cena ganha o resto da tela.
+- **Abertura e resumo**: cartão compacto no canto, com a cena visível atrás.
+
+Portão G11 da régua didática: área livre da cena de pelo menos 60% da tela no computador e 55% no celular, sem rolagem. Layout anterior: 35% e 34% (reprova). Esta versão: 65% (1366×768), 63% (1280×720) e 57% (375×812).
+
 ### Valores ainda a confirmar com a Imediato
 
 Distância de seguimento (3 s), limite de jornada (5h30 + pausa de 30 min, Lei 13.103/2015 e regra interna), velocidade no pátio e na saída (10 km/h), altura dos garfos (até 15 cm), limites de peso por eixo, número de pontos de amarração (7) e a resolução do CONTRAN de amarração, cor da marca e modelo da frota.

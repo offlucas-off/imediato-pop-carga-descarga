@@ -222,7 +222,7 @@ export function createScene3D(containerEl, overlayEl) {
   // e calcula a distância para o assunto caber na área livre da tela (sem a barra de ferramentas),
   // em qualquer proporção: computador largo ou celular quase quadrado.
   const V3 = THREE.Vector3;
-  const insets = { top: 0, bottom: 0 };
+  const insets = { top: 0, bottom: 0, left: 0, right: 0 };
   const caixa = (x0, x1, y0, y1, z0, z1) => new THREE.Box3(new V3(x0, y0, z0), new V3(x1, y1, z1));
   const doCaminhao = (x0, x1, y1 = 4.2) => caixa(x0 + anim.truckX, x1 + anim.truckX, 0, y1, -1.45 + anim.truckZ, 1.45 + anim.truckZ);
   const caixaVisivel = (obj) => {
@@ -275,7 +275,8 @@ export function createScene3D(containerEl, overlayEl) {
     const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
     const uteis = Math.max(0.35, (h - insets.top - insets.bottom) / h);
     const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * uteis * (1 - margem);
-    const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (w / h) * (1 - margem);
+    const uteisH = Math.max(0.35, (w - insets.left - insets.right) / w);
+    const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (w / h) * uteisH * (1 - margem);
     const fwd = dir.clone().negate();
     const right = new V3().crossVectors(fwd, new V3(0, 1, 0)).normalize();
     const up = new V3().crossVectors(right, fwd).normalize();
@@ -290,15 +291,17 @@ export function createScene3D(containerEl, overlayEl) {
 
   function aplicarViewOffset() {
     const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
-    const desloc = (insets.top - insets.bottom) / 2;
-    if (Math.abs(desloc) > 0.5) camera.setViewOffset(w, h, 0, -desloc, w, h);
+    const desloc = (insets.top - insets.bottom) / 2, deslocX = (insets.left - insets.right) / 2;
+    if (Math.abs(desloc) > 0.5 || Math.abs(deslocX) > 0.5) camera.setViewOffset(w, h, -deslocX, -desloc, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
 
-  function setSafeInsets(top = 0, bottom = 0) {
-    insets.top = top; insets.bottom = bottom;
+  function setSafeInsets(top = 0, bottom = 0, left = 0, right = 0) {
+    const mudou = Math.abs(insets.top - top) + Math.abs(insets.bottom - bottom) + Math.abs(insets.left - left) + Math.abs(insets.right - right) > 1;
+    insets.top = top; insets.bottom = bottom; insets.left = left; insets.right = right;
     aplicarViewOffset();
+    if (mudou) enquadrarCamera();
   }
 
   let ultimoEnquadre = null;
@@ -306,7 +309,7 @@ export function createScene3D(containerEl, overlayEl) {
     if (!latestState || camState.userOrbited) return;
     const step = latestState.currentStep;
     const w = containerEl.clientWidth || 960, h = containerEl.clientHeight || 540;
-    const aspect = w / Math.max(1, h - insets.top - insets.bottom);
+    const aspect = Math.max(1, w - insets.left - insets.right) / Math.max(1, h - insets.top - insets.bottom);
     const preset = camState.preset;
     const dir = preset !== 'auto' && DIRECAO_PRESET[preset] ? DIRECAO_PRESET[preset].clone().normalize() : direcaoDaEtapa(step, aspect);
     const caixas = preset === 'dock' ? [doCaminhao(-5, 0.3), DOCA(3.5, 4.8)] : (SUJEITO[step] || SUJEITO[1])();
@@ -725,14 +728,14 @@ export function createScene3D(containerEl, overlayEl) {
       let sx = (v.x * 0.5 + 0.5) * w;
       let sy = (-v.y * 0.5 + 0.5) * h;
       if (atras) { sx = w - sx; sy = h - sy; }
-      const fora = atras || sx < 0 || sx > w || sy < insets.top || sy > h - insets.bottom;
+      const fora = atras || sx < insets.left || sx > w - insets.right || sy < insets.top || sy > h - insets.bottom;
       const alerta = pin.tone === 'danger' || pin.tone === 'warn';
       let seta = '';
       if (fora) {
         if (!alerta) continue;          // alerta nunca some: fica preso na borda, com seta para onde está
-        seta = sx < 0 ? '◂ ' : sx > w ? ' ▸' : '';
+        seta = sx < insets.left ? '◂ ' : sx > w - insets.right ? ' ▸' : '';
         if (!seta) seta = sy < insets.top ? ' ▴' : ' ▾';
-        sx = Math.min(Math.max(sx, 0), w);
+        sx = Math.min(Math.max(sx, insets.left), w - insets.right);
         sy = Math.min(Math.max(sy, insets.top + 30), h - insets.bottom - 8);
       }
       const tone = pin.tone ? ` pin-${pin.tone}` : '';
@@ -751,7 +754,7 @@ export function createScene3D(containerEl, overlayEl) {
     const topoLivre = insets.top + 4, baseLivre = h - insets.bottom - 4;
     [...overlayEl.children].forEach((el, i) => {
       const pw = el.offsetWidth, ph = el.offsetHeight;
-      let left = Math.min(Math.max(ancoras[i].sx - pw / 2, 4), w - pw - 4);
+      let left = Math.min(Math.max(ancoras[i].sx - pw / 2, insets.left + 4), w - insets.right - pw - 4);
       let top = Math.min(Math.max(ancoras[i].sy - ph, topoLivre), baseLivre - ph);
       for (let k = 0; k < 10; k++) {
         const hit = placed.find((p) => left < p.l + p.w + 4 && left + pw + 4 > p.l && top < p.t + p.h + 3 && top + ph + 3 > p.t);

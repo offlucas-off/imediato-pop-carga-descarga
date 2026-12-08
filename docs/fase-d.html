@@ -772,6 +772,124 @@ html, body {
 .pin-3d.pin-borda { border-style: dashed; opacity: .95; }
 .pin-3d.pin-borda::after { display: none; }
 
+/* =====================================================================
+   Tela imersiva (08/12/2026): a cena 3D ocupa a tela toda; tudo o mais
+   flutua sobre ela em peças compactas. A câmera desconta essas peças.
+   ===================================================================== */
+html, body { height: 100%; overflow: hidden; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app-shell { position: fixed; inset: 0; max-width: none; margin: 0; padding: 0; display: block; }
+.main-grid { display: block; }
+.stage-card { position: fixed; inset: 0; z-index: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: #EEF2F7; }
+.stage-card .viewport-wrap { aspect-ratio: auto; height: 100%; max-height: none; min-height: 0; }
+.hint-3d { display: none; }
+
+.hud { background: rgba(255, 255, 255, .86); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+       border: 1px solid rgba(210, 218, 228, .9); border-radius: 12px; box-shadow: 0 4px 18px rgba(15, 23, 42, .10); }
+
+/* barra do topo: marca, etapa, situação e menu de fases numa linha só */
+.hud-topo { position: fixed; z-index: 30; top: 10px; left: 10px; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; max-width: calc(100vw - 350px); }
+.hud-topo .brand-eyebrow { font-size: 10.5px; white-space: nowrap; }
+.hud-topo .stage-step-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hud-topo .live-pill { font-size: 11px; padding: 3px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38ch; }
+.hud-btn { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; font-weight: 650;
+           padding: 5px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; min-height: 30px; }
+.hud-btn:hover { border-color: var(--accent); color: var(--accent); }
+.menu-hud { position: relative; flex: none; }
+.so-estreito { display: none; }
+.menu-fases .phase-nav { display: none; position: absolute; top: calc(100% + 6px); right: 0; flex-direction: column; gap: 4px; padding: 6px; min-width: 150px;
+                         background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, .16); }
+.menu-fases.aberto .phase-nav { display: flex; }
+.menu-fases .phase-link { border-radius: 7px; padding: 7px 10px; }
+
+/* câmera: barra compacta logo abaixo do topo */
+.toolbar-3d { position: fixed; z-index: 25; top: auto; bottom: 10px; left: auto; right: 330px; padding: 4px 5px; gap: 3px; border-radius: 12px; min-height: 40px; }
+.t3d-menu { display: none; }
+
+/* linha do tempo: 12 pontos numerados; o nome aparece só na etapa atual (e no título de cada botão) */
+.timeline-card { position: fixed; z-index: 25; bottom: 10px; left: 10px; padding: 5px 7px; border-radius: 12px; max-width: calc(100vw - 800px); overflow-x: auto; scrollbar-width: none; }
+.timeline-phases { display: flex; gap: 10px; grid-template-columns: none; }
+.phase-group { background: transparent; border: 0; padding: 0; gap: 0; }
+.phase-group-label { display: none; }
+.phase-steps-row { gap: 3px; }
+.step-btn { flex: none; flex-direction: row; gap: 5px; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 999px; font-size: 11px; }
+.step-btn .step-nome { display: none; }
+.step-btn.current .step-nome { display: inline; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-num { font-size: 11.5px; }
+
+/* painel: cartão flutuante à direita, com rolagem própria; ações e retorno presos embaixo */
+.panel-card { position: fixed; z-index: 20; top: 10px; right: 10px; bottom: 10px; width: 310px; max-height: none; overflow: auto; overscroll-behavior: contain;
+              padding: 12px 14px; gap: 9px; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+              border: 1px solid rgba(210, 218, 228, .9); box-shadow: 0 8px 28px rgba(15, 23, 42, .14); }
+.panel-card .panel-actions { position: sticky; bottom: -12px; margin: auto -14px -12px; padding: 8px 14px 12px; background: rgba(255, 255, 255, .97); gap: 6px; }
+.panel-card .feedback { position: sticky; bottom: calc(var(--acoes-h, 120px) - 12px); z-index: 5; font-size: 12.5px; padding: 7px 10px; box-shadow: 0 6px 16px rgba(15, 23, 42, .12); }
+.painel-recolher { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted); border-radius: 7px; width: 28px; height: 26px;
+                   font-size: 13px; line-height: 1; cursor: pointer; flex: none; margin-left: 4px; }
+.painel-recolher:hover { color: var(--accent); border-color: var(--accent); }
+.progresso-linha { align-items: center; }
+.progresso-linha .panel-section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.objetivo .step-desc { font-size: 13.5px; }
+.ctrl { padding: 7px 9px 6px; }
+.ctrl-linha { font-size: 13px; }
+.ctrl-dica { font-size: 11.5px; }
+.nota-confirmar { font-size: 10.5px; }
+.acoes-sec .btn { font-size: 12px; padding: 6px 8px; }
+.nav-row .btn { min-height: 40px; font-size: 13.5px; }
+
+/* painel recolhido: só progresso, retorno e navegação; a cena ganha a tela */
+.panel-card.recolhido { bottom: auto; overflow: visible; }
+.panel-card.recolhido > :not(.painel-topo):not(.feedback):not(.panel-actions) { display: none; }
+.panel-card.recolhido .panel-actions > :not(.nav-row) { display: none; }
+.panel-card.recolhido .panel-actions, .panel-card.recolhido .feedback { position: static; margin: 0; }
+.panel-card.recolhido .panel-actions { padding: 0; border-top: 0; background: transparent; }
+
+/* abertura e resumo: cartão compacto no canto, com a cena visível atrás */
+.modal-fundo { background: rgba(15, 23, 42, .16); align-items: flex-end; justify-content: flex-start; padding: 64px 340px 64px 16px; }
+.modal { max-width: 400px; padding: 16px 18px; gap: 8px; border-radius: 14px; max-height: calc(100svh - 140px); box-shadow: 0 14px 40px rgba(15, 23, 42, .22); }
+.modal h2 { font-size: 17px; }
+.modal p, .modal .como { font-size: 13px; }
+.modal .como { gap: 4px; }
+.modal-dica { font-size: 12px !important; }
+.btn-grande { font-size: 14px; padding: 10px 16px; }
+.recap-numeros strong { font-size: 20px; }
+
+/* tela estreita (celular e tablet em pé): painel vira folha de baixo; fases e câmera viram menus */
+@media (max-width: 900px) {
+  .app-shell { padding: 0; }
+  .hud-topo { top: 6px; left: 6px; right: 50px; max-width: none; gap: 6px; padding: 4px 4px 4px 10px; }
+  .hud-topo .brand-eyebrow { display: none; }
+  .hud-topo .stage-step-title { font-size: 13px; flex: 1; }
+  .hud-topo .live-pill { max-width: 15ch; font-size: 10.5px; padding: 3px 7px; }
+  .toolbar-3d { top: 6px; bottom: auto; left: auto; right: 6px; min-height: 0; flex-wrap: nowrap; overflow: visible; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; }
+  .t3d-menu { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; font-size: 17px;
+              background: rgba(255, 255, 255, .9); border-radius: 12px; box-shadow: 0 3px 12px rgba(15, 23, 42, .12); }
+  .toolbar-3d.aberto .t3d-menu { align-self: flex-end; box-shadow: none; }
+  .panel-card .nota-confirmar { display: none; }
+  .so-largo { display: none; }
+  .so-estreito { display: inline; }
+  .hud-topo .live-pill { max-width: 24ch; }
+  .objetivo .rotulo-bloco { display: none; }
+  .objetivo .step-desc { font-size: 12.5px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .panel-card { gap: 7px; }
+  .panel-card .panel-actions { display: contents; }   /* a navegação gruda no fundo da folha, não do bloco de ações */
+  .panel-card .nav-row { position: sticky; bottom: 0; z-index: 6; margin: 0 -12px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .97); border-top: 1px solid var(--border); box-shadow: none; grid-template-columns: 1fr 2fr; }
+  .panel-card .feedback { bottom: 62px; font-size: 12px; padding: 6px 9px; line-height: 1.35; }
+  .toolbar-3d > :not(.t3d-menu) { display: none; }
+  .toolbar-3d.aberto { flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 5px; box-shadow: 0 10px 28px rgba(15, 23, 42, .16); }
+  .toolbar-3d.aberto > :not(.t3d-sep) { display: block; text-align: left; }
+  .timeline-card { display: none; }
+  .panel-card { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 36svh; border-radius: 16px 16px 0 0; padding: 10px 12px 0; border-bottom: 0; }
+  .panel-card.recolhido { top: auto; bottom: 0; }
+  .modal-fundo { padding: 54px 12px calc(36svh + 8px); align-items: flex-end; justify-content: center; }
+  .modal { max-width: 100%; max-height: calc(64svh - 62px); }
+}
+@media (max-width: 900px) and (min-width: 761px) {
+  .panel-card { left: auto; right: 10px; bottom: 10px; width: 360px; border-radius: 14px; border-bottom: 1px solid rgba(210, 218, 228, .9); max-height: 46svh; }
+}
+@media (max-width: 900px) and (min-width: 761px) {
+  .panel-card.recolhido { bottom: 10px; }
+}
+
   </style>
 </head>
 <body>

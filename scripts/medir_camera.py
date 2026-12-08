@@ -56,9 +56,10 @@ with sync_playwright() as pw:
             g = r["geral"]
             w, h, ins, s = g["w"], g["h"], g["insets"], g["sujeito"]
             top, bot = ins["top"], h - ins["bottom"]
-            if s["x0"] < -TOL or s["x1"] > w + TOL or s["y0"] < top - TOL or s["y1"] > bot + TOL:
-                falhas["C1"].append(f"{tela} e{step} assunto {round(s['x0'])},{round(s['y0'])}-{round(s['x1'])},{round(s['y1'])} livre 0,{round(top)}-{w},{round(bot)}")
-            ocup = max((min(s["x1"], w) - max(s["x0"], 0)) / w, (min(s["y1"], bot) - max(s["y0"], top)) / (bot - top))
+            esq, dir_ = ins.get("left", 0), w - ins.get("right", 0)
+            if s["x0"] < esq - TOL or s["x1"] > dir_ + TOL or s["y0"] < top - TOL or s["y1"] > bot + TOL:
+                falhas["C1"].append(f"{tela} e{step} assunto {round(s['x0'])},{round(s['y0'])}-{round(s['x1'])},{round(s['y1'])} livre {round(esq)},{round(top)}-{round(dir_)},{round(bot)}")
+            ocup = max((min(s["x1"], dir_) - max(s["x0"], esq)) / (dir_ - esq), (min(s["y1"], bot) - max(s["y0"], top)) / (bot - top))
             ocupacoes.append(ocup)
             if ocup < 0.55:
                 falhas["C2"].append(f"{tela} e{step} ocupa {ocup:.2f}")
@@ -66,8 +67,8 @@ with sync_playwright() as pw:
                 falhas["C5"].append(f"{tela} e{step} y={g['camY']:.2f}")
             for f in r["focos"]:
                 p = f["ponto"]
-                mx, my = 0.08 * w, 0.08 * (bot - top)
-                if not p or p["x"] < mx or p["x"] > w - mx or p["y"] < top + my or p["y"] > bot - my:
+                mx, my = 0.08 * (dir_ - esq), 0.08 * (bot - top)
+                if not p or p["x"] < esq + mx or p["x"] > dir_ - mx or p["y"] < top + my or p["y"] > bot - my:
                     falhas["C3"].append(f"{tela} e{step} {f['foco']} em {round(p['x']) if p else '-'},{round(p['y']) if p else '-'}")
                 pins = f["pinos"]
                 vistos = sum(1 for x in pins if x.get("alerta"))
@@ -77,7 +78,7 @@ with sync_playwright() as pw:
                     falhas["C6"].append(f"{tela} e{step} {f['foco']} alertas {vistos}/{f['alertas']}")
                 for i in range(len(pins)):
                     a = pins[i]
-                    if a["t"] < top - TOL or a["t"] + a["h"] > bot + TOL or a["l"] < -TOL or a["l"] + a["w"] > w + TOL:
+                    if a["t"] < top - TOL or a["t"] + a["h"] > bot + TOL or a["l"] < esq - TOL or a["l"] + a["w"] > dir_ + TOL:
                         falhas["C4"].append(f"{tela} e{step} {f['foco']} pino fora"); break
                     if any(sobrepoe(a, b) for b in pins[i + 1:]):
                         falhas["C4"].append(f"{tela} e{step} {f['foco']} pinos sobrepostos"); break

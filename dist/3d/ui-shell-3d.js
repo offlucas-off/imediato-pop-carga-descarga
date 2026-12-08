@@ -160,14 +160,14 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
 
   rootEl.innerHTML = `
     <div class="app-shell">
-      <header class="header-card">
-        <div class="brand-block">
-          <span class="brand-eyebrow">Imediato · Simulador 3D do POP</span>
-          <h1 class="brand-title">Direção segura, carga e descarga de caminhões</h1>
-          <p class="brand-tip">Faça as tarefas de cada etapa na ordem. Toque numa tarefa para ver a peça na cena 3D. A etapa só libera quando tudo está seguro.</p>
-        </div>
-        <div class="header-right">
-          <nav class="phase-nav" aria-label="Navegação por fases">
+      <h1 class="so-leitor">Imediato · Simulador 3D do POP: direção segura, carga e descarga de caminhões</h1>
+      <header class="hud hud-topo">
+        <span class="brand-eyebrow" aria-hidden="true">Imediato · POP 3D</span>
+        <span class="stage-step-title" id="stage-step-title"></span>
+        <span class="live-pill" id="live-readout-pill" aria-live="polite"></span>
+        <div class="menu-hud menu-fases">
+          <button type="button" class="hud-btn" id="btn-fases" aria-expanded="false" aria-controls="phase-nav" aria-label="Trocar de fase (atual: ${activePage === 'index' ? 'POP completo' : `Fase ${activePage}`})"><span class="so-largo">${activePage === 'index' ? 'POP completo' : `Fase ${activePage}`}</span><span class="so-estreito">Fases</span> ▾</button>
+          <nav class="phase-nav" id="phase-nav" aria-label="Navegação por fases">
             <a class="phase-link ${activePage === 'index' ? 'active' : ''}" href="index.html">POP completo</a>
             ${PHASES_META.map((p) => `<a class="phase-link ${activePage === p.id ? 'active' : ''}" href="${p.file}">Fase ${p.id}</a>`).join('')}
           </nav>
@@ -176,14 +176,11 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
 
       <div class="main-grid">
         <section class="stage-card" aria-label="Cena 3D">
-          <div class="stage-topbar">
-            <span class="stage-step-title" id="stage-step-title"></span>
-            <span class="live-pill" id="live-readout-pill" aria-live="polite"></span>
-          </div>
           <div class="viewport-wrap viewport-3d-wrap">
             <div class="canvas-3d-host" id="scene-3d-host"></div>
             <div class="overlay-3d" id="overlay-3d"></div>
-            <div class="toolbar-3d" role="toolbar" aria-label="Câmera">
+            <div class="toolbar-3d hud" role="toolbar" aria-label="Câmera">
+              <button type="button" class="hud-btn t3d-menu" id="btn-camera" aria-expanded="false" aria-label="Câmera" title="Câmera">🎥</button>
               <button type="button" class="t3d-btn active" data-cam="auto">Etapa</button>
               <button type="button" class="t3d-btn" data-cam="side">Lateral</button>
               <button type="button" class="t3d-btn" data-cam="top">Topo</button>
@@ -201,6 +198,7 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
             <div class="progresso-linha">
               <span class="panel-section-title" id="panel-phase-label"></span>
               <span class="progresso-txt" id="progresso-txt"></span>
+              <button type="button" class="painel-recolher" id="btn-recolher" aria-expanded="true" title="Recolher o painel e ver mais da cena">▾</button>
             </div>
             <div class="progresso-barra" aria-hidden="true"><span id="progresso-fill"></span></div>
           </div>
@@ -217,7 +215,7 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
 
           <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
 
-          <details class="didactic-why" id="panel-why-box" open>
+          <details class="didactic-why" id="panel-why-box">
             <summary>Por que isso importa</summary>
             <p id="panel-why"></p>
             <p class="criterio" id="panel-criterion"></p>
@@ -239,7 +237,7 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
         </aside>
       </div>
 
-      <footer class="timeline-card">
+      <footer class="timeline-card hud" aria-label="Etapas">
         <div class="timeline-phases" id="timeline-bar"></div>
       </footer>
 
@@ -249,11 +247,11 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
           <h2 id="intro-titulo">Sua missão: ${MISSAO[activePage] || MISSAO.index}</h2>
           <p>Você vai praticar ${allowedSteps.length} etapa${allowedSteps.length > 1 ? 's' : ''} do POP: <strong>${nomesEtapas.join(', ')}</strong>.</p>
           <ol class="como">
-            <li><strong>Leia o objetivo</strong> e faça as tarefas da lista, de cima para baixo.</li>
-            <li><strong>Toque numa tarefa</strong> e a cena 3D mostra a peça certa no caminhão ou na doca.</li>
-            <li><strong>Errou? Tudo bem.</strong> O simulador explica o que aconteceu e como fazer certo. A etapa só libera quando tudo está seguro.</li>
+            <li><strong>Faça as tarefas</strong> do painel, de cima para baixo.</li>
+            <li><strong>Toque numa tarefa</strong>: a câmera vai até a peça certa.</li>
+            <li><strong>Errou?</strong> O painel explica o que faltou. A etapa só libera quando tudo está seguro.</li>
           </ol>
-          <p class="modal-dica">Use <strong>E se der errado?</strong> para ver o erro mais comum de cada etapa e a consequência dele.</p>
+          <p class="modal-dica">Arraste a cena para girar e role para aproximar. <strong>▾</strong> recolhe o painel; <strong>E se der errado?</strong> mostra o erro comum da etapa.</p>
           <button type="button" class="btn btn-primary btn-grande" id="intro-start">Começar</button>
         </div>
       </div>
@@ -462,8 +460,8 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
         const isCurrent = sid === st.currentStep;
         const g = evaluateStepGate(st, sid);
         const cls = ['step-btn', isCurrent ? 'current' : '', !isCurrent && g.ok && isAllowed ? 'passed' : '', !isAllowed ? 'disabled' : ''].filter(Boolean).join(' ');
-        return `<button type="button" class="${cls}" data-step="${sid}" ${!isAllowed ? 'disabled' : ''} ${isCurrent ? 'aria-current="step"' : ''}>
-          <span class="step-num">${!isCurrent && g.ok && isAllowed ? '✓' : sid}</span><span>${sd.shortName}</span></button>`;
+        return `<button type="button" class="${cls}" data-step="${sid}" title="${sid}. ${sd.shortName}" ${!isAllowed ? 'disabled' : ''} ${isCurrent ? 'aria-current="step"' : ''}>
+          <span class="step-num">${!isCurrent && g.ok && isAllowed ? '✓' : sid}</span><span class="step-nome">${sd.shortName}</span></button>`;
       }).join('');
       return `<div class="phase-group"><div class="phase-group-label">${phase.label}</div><div class="phase-steps-row">${buttons}</div></div>`;
     }).join('');
@@ -575,15 +573,54 @@ export function mountExplainerApp3D({ rootEl, store, activePage = 'index' }) {
     $('#recap-fechar').addEventListener('click', () => { recapEl.hidden = true; recapEl.style.display = 'none'; });
   }
 
-  // área livre da cena: a barra de câmera em cima e a dica embaixo não podem cobrir o assunto
-  const wrapEl = $('.viewport-3d-wrap'), barraEl = $('.toolbar-3d'), dicaEl = $('.hint-3d');
+  // área livre da cena: tudo o que flutua sobre ela (barra do topo, câmera, linha do tempo, painel) é descontado
+  const wrapEl = $('.viewport-3d-wrap'), painelEl = $('.panel-card');
+  const hudTopo = [$('.hud-topo'), $('.toolbar-3d')], hudBase = [$('.timeline-card')];
+  const visivel = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
   const medirAreaLivre = () => {
-    const wr = wrapEl.getBoundingClientRect(), tb = barraEl.getBoundingClientRect();
-    const dica = getComputedStyle(dicaEl).display !== 'none' ? dicaEl.getBoundingClientRect() : null;
-    scene3d.setSafeInsets(Math.max(0, tb.bottom - wr.top) + 6, dica ? Math.max(0, wr.bottom - dica.top) + 4 : 0);
+    const wr = wrapEl.getBoundingClientRect();
+    let top = 0, bottom = 0, left = 0, right = 0;
+    // cada peça conta no lado em que está (a câmera fica em cima no celular e embaixo no computador)
+    [...hudTopo, ...hudBase].filter(visivel).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.top + r.height / 2 < wr.top + wr.height / 2) top = Math.max(top, r.bottom - wr.top + 6);
+      else bottom = Math.max(bottom, wr.bottom - r.top + 6);
+    });
+    if (visivel(painelEl)) {
+      const p = painelEl.getBoundingClientRect();
+      if (p.height > wr.height * 0.5 && p.left > wr.left + wr.width / 2) right = wr.right - p.left + 8;    // painel lateral
+      else if (p.top > wr.top + wr.height * 0.3) bottom = Math.max(bottom, wr.bottom - p.top + 6);         // painel de baixo
+    }
+    scene3d.setSafeInsets(top, bottom, left, right);
   };
-  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(medirAreaLivre); ro.observe(wrapEl); ro.observe(barraEl); }
+  if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(medirAreaLivre); [wrapEl, painelEl, ...hudTopo, ...hudBase].forEach((el) => el && ro.observe(el)); }
+  addEventListener('resize', medirAreaLivre);
   medirAreaLivre();
+
+  // menus compactos (fases e câmera) e painel recolhível
+  const alternarMenu = (btn, alvo) => {
+    const aberto = !alvo.classList.contains('aberto');
+    alvo.classList.toggle('aberto', aberto); btn.setAttribute('aria-expanded', String(aberto));
+  };
+  const btnFases = $('#btn-fases'), menuFases = $('.menu-fases');
+  btnFases.addEventListener('click', () => alternarMenu(btnFases, menuFases));
+  const btnCam = $('#btn-camera'), barraCam = $('.toolbar-3d');
+  btnCam.addEventListener('click', () => alternarMenu(btnCam, barraCam));
+  barraCam.querySelectorAll('[data-cam], #btn-cutaway').forEach((b) => b.addEventListener('click', () => {
+    if (getComputedStyle(btnCam).display !== 'none') { barraCam.classList.remove('aberto'); btnCam.setAttribute('aria-expanded', 'false'); }
+  }));
+  document.addEventListener('click', (e) => {
+    if (!menuFases.contains(e.target)) { menuFases.classList.remove('aberto'); btnFases.setAttribute('aria-expanded', 'false'); }
+    if (!barraCam.contains(e.target)) { barraCam.classList.remove('aberto'); btnCam.setAttribute('aria-expanded', 'false'); }
+  });
+  const btnRecolher = $('#btn-recolher');
+  btnRecolher.addEventListener('click', () => {
+    const recolhido = painelEl.classList.toggle('recolhido');
+    btnRecolher.setAttribute('aria-expanded', String(!recolhido));
+    btnRecolher.textContent = recolhido ? '▴' : '▾';
+    btnRecolher.title = recolhido ? 'Abrir o painel com as tarefas' : 'Recolher o painel e ver mais da cena';
+    requestAnimationFrame(medirAreaLivre);
+  });
 
   // o retorno fica preso logo acima dos botões: mede a altura deles
   const acoesEl = $('.panel-actions');
