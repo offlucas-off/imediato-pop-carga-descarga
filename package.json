@@ -11,6 +11,8 @@
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
-    "playwright-core": "^1.52.0"
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.52.0",
+    "three": "^0.187.0"
   }
 }

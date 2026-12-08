@@ -1,22 +1,29 @@
 /**
- * scripts/verify.mjs — Verificação obrigatória em navegador real (Playwright + Chrome):
- *  1) Captura screenshots das 12 etapas (verification/step-01.png .. step-12.png)
- *  2) Gera a folha de contato (verification/contact-sheet.png)
- *  3) Executa os testes de medidor/portão:
- *     - Etapa 6: tentar avançar sem calço (DEVE TRAVAR) e com tudo certo (DEVE LIBERAR)
- *     - Etapa 10: montar carregamento acima do limite de um eixo (DEVE ALERTAR e BLOQUEAR)
- *     - Modo Erro comum na Etapa 6 (caminhão desliza + rampa em vão)
+ * scripts/verify.mjs — Verificação em navegador real (Playwright + Chrome WebGL 3D):
+ *  1) Sobe servidor HTTP local efêmero servindo dist/
+ *  2) Captura screenshots 3D das 12 etapas + modo erro etapa 6 + folha de contato
+ *  3) Executa testes dos medidores (Etapa 6 sem calço → TRAVA; 5/5 → LIBERA; Etapa 10 sobrecarga → ALERTA)
  */
 
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
+const DIST_DIR = path.join(ROOT, 'dist');
 const VERIFY_DIR = path.join(ROOT, 'verification');
-const INDEX_URL = pathToFileURL(path.join(ROOT, 'dist', 'index.html')).href;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.pdf': 'application/pdf'
+};
 
 function findChrome() {
   const candidates = [
@@ -29,9 +36,37 @@ function findChrome() {
   throw new Error('Chrome/Edge não encontrado.');
 }
 
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const cleanPath = (req.url || '/').split('?')[0];
+      const rel = cleanPath === '/' ? 'index.html' : cleanPath.replace(/^\/+/, '');
+      const full = path.join(DIST_DIR, rel);
+      if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(full).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, url: `http://127.0.0.1:${port}/index.html` });
+    });
+  });
+}
+
 async function main() {
   fs.mkdirSync(VERIFY_DIR, { recursive: true });
-  const browser = await chromium.launch({ executablePath: findChrome(), headless: true });
+  const { server, url } = await startStaticServer();
+
+  const browser = await chromium.launch({
+    executablePath: findChrome(),
+    headless: true,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist']
+  });
   const page = await browser.newPage({ viewport: { width: 1360, height: 920 } });
 
   const consoleErrors = [];
@@ -40,25 +75,25 @@ async function main() {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto(INDEX_URL, { waitUntil: 'load' });
-  await page.waitForSelector('#scene-svg');
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => !!window.__IMEDIATO_APP__, { timeout: 10000 });
 
-  // 1. Screenshots de cada uma das 12 etapas (com critérios cumpridos para visualização limpa)
   const stepImages = [];
   for (let step = 1; step <= 12; step++) {
     await page.evaluate((s) => {
       window.__IMEDIATO_APP__.goToStep(s, true);
       window.__IMEDIATO_APP__.completeStep(s);
+      window.__IMEDIATO_APP__.snapNow();
     }, step);
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(160);
     const filename = `step-${String(step).padStart(2, '0')}.png`;
     const filePath = path.join(VERIFY_DIR, filename);
     await page.screenshot({ path: filePath, fullPage: false });
     stepImages.push({ step, filename, b64: fs.readFileSync(filePath).toString('base64') });
-    console.log(`  [SHOT] ${filename}`);
+    console.log(`  [3D SHOT] ${filename}`);
   }
 
-  // 2. Teste do medidor — Etapa 6: sem calço (TRAVAR) vs tudo certo (LIBERAR)
+  // Teste Etapa 6 sem calço → TRAVA
   const test6NoChock = await page.evaluate(() => {
     window.__IMEDIATO_APP__.goToStep(6, true);
     window.__IMEDIATO_APP__.store.mutate((st) => {
@@ -70,6 +105,7 @@ async function main() {
     return { res, lockText, currentStep };
   });
 
+  // Teste Etapa 6 5/5 OK → LIBERA
   const test6Pass = await page.evaluate(() => {
     window.__IMEDIATO_APP__.completeStep(6);
     const res = window.__IMEDIATO_APP__.tryNext();
@@ -77,7 +113,7 @@ async function main() {
     return { res, currentStep };
   });
 
-  // 3. Teste do medidor — Etapa 10: sobrecarga de eixo (DEVE ALERTAR e BLOQUEAR)
+  // Teste Etapa 10 sobrecarga de eixo → ALERTA
   const test10Overload = await page.evaluate(() => {
     window.__IMEDIATO_APP__.goToStep(10, true);
     window.__IMEDIATO_APP__.store.mutate((st) => {
@@ -90,15 +126,16 @@ async function main() {
     return { res, pillText, lockText, overGauges };
   });
 
-  // Captura screenshot bônus do modo erro comum na etapa 6 para inspeção visual
+  // Screenshot do modo erro na etapa 6 (carreta desliza + rampa 3D em vão)
   await page.evaluate(() => {
     window.__IMEDIATO_APP__.goToStep(6, true);
     window.__IMEDIATO_APP__.setErrorMode(true);
+    window.__IMEDIATO_APP__.snapNow();
   });
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(160);
   await page.screenshot({ path: path.join(VERIFY_DIR, 'step-06-error-mode.png'), fullPage: false });
 
-  // 4. Folha de contato (4 colunas × 3 linhas)
+  // Folha de contato 3D (4×3)
   const sheetHtml = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><style>
     body { margin: 0; padding: 20px; background: #F4F6F9; font-family: 'Segoe UI', system-ui, sans-serif; color: #182230; }
     h1 { margin: 0 0 12px; font-size: 20px; }
@@ -107,7 +144,7 @@ async function main() {
     .cell img { width: 100%; display: block; border-radius: 4px; }
     .lbl { font-size: 12px; font-weight: 700; margin-top: 4px; text-align: center; }
   </style></head><body>
-    <h1>Imediato · POP Carga e Descarga — Folha de Contato (12 Etapas)</h1>
+    <h1>Imediato · Simulador 3D POP Carga e Descarga — Folha de Contato (12 Etapas)</h1>
     <div class="grid">
       ${stepImages.map((im) => `<div class="cell"><img src="data:image/png;base64,${im.b64}"/><div class="lbl">Etapa ${im.step}</div></div>`).join('')}
     </div>
@@ -116,9 +153,12 @@ async function main() {
   const sheetPage = await browser.newPage({ viewport: { width: 1600, height: 960 } });
   await sheetPage.setContent(sheetHtml, { waitUntil: 'load' });
   await sheetPage.screenshot({ path: path.join(VERIFY_DIR, 'contact-sheet.png'), fullPage: true });
+
   await browser.close();
+  server.close();
 
   const report = {
+    mode: '3D-ThreeJS',
     consoleErrors,
     test6NoChock: {
       passed: !test6NoChock.res.moved && test6NoChock.currentStep === 6 && /calço/i.test(test6NoChock.lockText),
@@ -135,7 +175,7 @@ async function main() {
   };
 
   fs.writeFileSync(path.join(VERIFY_DIR, 'report.json'), JSON.stringify(report, null, 2), 'utf8');
-  console.log('\n=== RELATÓRIO DE VERIFICAÇÃO ===');
+  console.log('\n=== RELATÓRIO DE VERIFICAÇÃO 3D ===');
   console.log(`  Console errors: ${consoleErrors.length}`);
   console.log(`  Etapa 6 (sem calço → TRAVA): ${report.test6NoChock.passed ? 'PASSOU' : 'FALHOU'}`);
   console.log(`  Etapa 6 (5/5 OK → LIBERA):   ${report.test6Pass.passed ? 'PASSOU' : 'FALHOU'}`);

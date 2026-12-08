@@ -467,3 +467,141 @@ html, body {
   .damage-blink { animation: none; }
   * { transition: none !important; }
 }
+
+/* === 3D Interactive Stage & Didactic Overlays === */
+.viewport-3d-wrap {
+  cursor: grab;
+  background: #EEF2F7;
+}
+.viewport-3d-wrap:active { cursor: grabbing; }
+
+.canvas-3d-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay-3d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pin-3d {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #CBD5E1;
+  border-radius: 999px;
+  padding: 3px 9px 3px 4px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.pin-3d .pin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.pin-3d.pin-ok { border-color: #86EFAC; background: rgba(240, 253, 244, 0.96); color: var(--ok); }
+.pin-3d.pin-ok .pin-badge { background: var(--ok); }
+.pin-3d.pin-warn { border-color: #FCD34D; background: rgba(255, 251, 235, 0.96); color: var(--warn); }
+.pin-3d.pin-warn .pin-badge { background: var(--warn); }
+.pin-3d.pin-danger { border-color: #FCA5A5; background: rgba(254, 242, 242, 0.96); color: var(--danger); }
+.pin-3d.pin-danger .pin-badge { background: var(--danger); }
+
+.toolbar-3d {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 5px 7px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
+
+.t3d-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.t3d-btn:hover { background: var(--surface-alt); color: var(--ink); }
+.t3d-btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.t3d-btn.t3d-tour { background: var(--ok-soft); color: var(--ok); border-color: #86EFAC; }
+.t3d-btn.t3d-tour.active { background: var(--ok); color: #FFFFFF; border-color: var(--ok); }
+.t3d-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+
+.hint-3d {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.didactic-why {
+  background: #F0F6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #1E3A5F;
+}
+
+.axle-mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.axle-chip {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: #FAFBFD;
+}
+
+.axle-chip.ok { border-color: #86EFAC; background: var(--ok-soft); color: var(--ok); }
+.axle-chip.over { border-color: #FCA5A5; background: var(--danger-soft); color: var(--danger); }
+

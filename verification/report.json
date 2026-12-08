@@ -1,4 +1,5 @@
 {
+  "mode": "3D-ThreeJS",
   "consoleErrors": [],
   "test6NoChock": {
     "passed": true,
