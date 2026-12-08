@@ -9,7 +9,8 @@ Para cada tela (celular 375×812, computador 1366×768 e 1280×720) e cada etapa
   C6  todo alerta ativo (vermelho ou amarelo) continua visível em qualquer foco;
   C7  a peça em foco não fica tapada: pelo menos 3 de 5 raios da câmera chegam nela sem bater em outra coisa;
   C8  a peça em foco aparece grande: o maior lado dela na tela tem pelo menos 15% do menor lado da área livre;
-  C9  câmera livre: no modo Livre, tocar nas tarefas não move a câmera.
+  C9  câmera livre: no modo Livre, tocar nas tarefas não move a câmera;
+  C10 com animação ligada, a câmera para depois de chegar ao foco (anda no máximo 5 cm em 1,5 s).
 Com --fixa mede o modo de comparação (câmeras fixas antigas): deve reprovar.
 Uso: python scripts/medir_camera.py <url-base> [--fixa]
 """
@@ -41,9 +42,10 @@ def sobrepoe(a, b):
     return a["l"] < b["l"] + b["w"] - 1 and a["l"] + a["w"] - 1 > b["l"] and a["t"] < b["t"] + b["h"] - 1 and a["t"] + a["h"] - 1 > b["t"]
 
 
-falhas = {"C1": [], "C2": [], "C3": [], "C4": [], "C5": [], "C6": [], "C7": [], "C8": [], "C9": []}
+falhas = {"C1": [], "C2": [], "C3": [], "C4": [], "C5": [], "C6": [], "C7": [], "C8": [], "C9": [], "C10": []}
 ocupacoes = []
 tamanhos = []
+movimentos = []
 com_alerta = []
 with sync_playwright() as pw:
     nav = pw.chromium.launch(args=["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"])
@@ -108,6 +110,27 @@ with sync_playwright() as pw:
             if not livre["igual"] or livre["preset"] != "free":
                 falhas["C9"].append(f"{tela} {livre}")
         pg.close()
+    # C10: com animação ligada (sem reduced motion), a câmera para depois de chegar ao foco (nada de girar ou seguir sem fim)
+    for vw, vh, movel in ((1366, 768, False), (375, 812, True)):
+     pg = nav.new_page(viewport={"width": vw, "height": vh}, is_mobile=movel, has_touch=movel)
+     pg.goto(BASE + "index.html")
+     pg.wait_for_function("!!window.__IMEDIATO_APP__", timeout=30000)
+     pg.evaluate("window.__IMEDIATO_APP__.fecharIntro()")
+     for step in range(1, 13):
+         r = pg.evaluate("""async (step) => { const A = window.__IMEDIATO_APP__, dorme = (ms) => new Promise(r => setTimeout(r, ms));
+           A.goToStep(step, true); const out = [];
+           const focos = [null, ...[...document.querySelectorAll('#panel-controls .ctrl')].map(b => b.dataset.foco)];
+           for (const f of focos) {
+             A.scene3d.focusOn(f, f || ''); await dorme(1800);
+             const a = A.medirEnquadramento().camPos; await dorme(1500); const b = A.medirEnquadramento().camPos;
+             out.push({foco: f || '(etapa)', anda: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])});
+           }
+           return out; }""", step)
+         for x in r:
+             movimentos.append(x["anda"])
+             if x["anda"] > 0.05:
+                 falhas["C10"].append(f"{vw}x{vh} e{step} {x['foco']} andou {x['anda']:.2f} m em 1,5 s")
+     pg.close()
     nav.close()
 
 print(("MODO CÂMERA FIXA (comparação)" if FIXA else "MODO ENQUADRAMENTO AUTOMÁTICO"))
@@ -120,5 +143,7 @@ print(f"focos medidos com alerta ativo (C6 tem o que medir): {len(com_alerta)}")
 if tamanhos:
     tamanhos.sort()
     print(f"peça em foco, maior lado / área livre: menor {tamanhos[0][0]:.2f} ({tamanhos[0][1]}), mediana {tamanhos[len(tamanhos) // 2][0]:.2f}")
+if movimentos:
+    print(f"C10 câmera parada: maior deslocamento em 1,5 s = {max(movimentos):.3f} m ({len(movimentos)} focos)")
 print("TOTAL de casos reprovados:", total)
 sys.exit(1 if total else 0)

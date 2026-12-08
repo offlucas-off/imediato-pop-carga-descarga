@@ -211,6 +211,7 @@ export function createScene3D(containerEl, overlayEl) {
   let forceCutaway = false;
   let lastStep = -1;
   const anim = {
+    empOsc: 0,
     truckX: 0,
     truckZ: 0,
     doorAngle: 0,
@@ -305,15 +306,24 @@ export function createScene3D(containerEl, overlayEl) {
     rampa: { caixa: () => caixaVisivel(dock.rampPivot), dir: [0.8, 0.75, 0.55], min: 3 },
     carga: { caixa: () => noCaminhao(-7.5, 2.4, 0, 14.5, 2.6, 2.4), dir: [0.05, 0.5, 1], min: 0 },
     segregacao: { caixa: () => caixaVisivel(dock.segZone), dir: [0.25, 1, 0.7], min: 4 },
-    empilhadeira: { caixa: () => caixaVisivel(forklift.root), dir: [0.35, 0.38, 1], min: 3.5 },
-    garfo: { caixa: () => caixaVisivel(forklift.carriage), dir: [0.75, 0.25, 1], min: 2.2 },
-    zona: { caixa: () => uniao(env.exclusionZone, forklift.root), dir: [0.2, 1, 0.75], min: 4.5 },
+    // a empilhadeira vai e volta: a câmera enquadra o percurso inteiro, parada (nada de perseguir a máquina)
+    empilhadeira: { caixa: () => percursoEmpilhadeira(), dir: [0.35, 0.38, 1], min: 3.5 },
+    // no garfo, a empilhadeira estaciona no meio do percurso enquanto o aluno olha
+    garfo: { caixa: () => emRepouso(caixaVisivel(forklift.carriage)), dir: [0.75, 0.25, 1], min: 2.2 },
+    zona: { caixa: () => uniao(env.exclusionZone, percursoEmpilhadeira()), dir: [0.2, 1, 0.75], min: 4.5 },
     zonaFrente: { caixa: () => noCaminhao(-12.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
     zonaMeio: { caixa: () => noCaminhao(-7.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
     zonaPorta: { caixa: () => noCaminhao(-2.5, 2.4, 0, 5, 2.6, 2.4), dir: [0.05, 0.55, 1], min: 9.5 },
     // as cintas só aparecem depois de aplicadas: sem elas, a caixa é o trecho do baú onde ficam
     cintas: { caixa: () => uniao(truck.straps[3] || truck.straps[0], noCaminhao(-7.5, 2.6, 0, 6, 2.4, 2.5)), dir: [0.05, 0.45, 1], min: 3 },
     cantoneiras: { caixa: () => uniao(truck.straps[0], noCaminhao(-1.6, 2.6, 0, 2.4, 2.4, 2.5)), dir: [0.2, 0.4, 1], min: 2.8 }
+  };
+  const EMP_X = 2.4, EMP_CURSO = 1.6;   // centro e meia-amplitude do vai e vem da empilhadeira (Etapa 9)
+  const emRepouso = (b) => b.translate(new THREE.Vector3(EMP_X - forklift.root.position.x, 0, 0));
+  const percursoEmpilhadeira = () => {
+    const b = emRepouso(caixaVisivel(forklift.root, forklift.beaconPivot));   // sem o giroflex, que gira
+    b.min.x -= EMP_CURSO; b.max.x += EMP_CURSO;
+    return b;
   };
   const caixaDoFoco = (key) => {
     const v = VISTA[key]; if (!v) return null;
@@ -354,11 +364,12 @@ export function createScene3D(containerEl, overlayEl) {
   const insets = { top: 0, bottom: 0, left: 0, right: 0 };
   const caixa = (x0, x1, y0, y1, z0, z1) => new THREE.Box3(new V3(x0, y0, z0), new V3(x1, y1, z1));
   const doCaminhao = (x0, x1, y1 = 4.2) => caixa(x0 + anim.truckX, x1 + anim.truckX, 0, y1, -1.45 + anim.truckZ, 1.45 + anim.truckZ);
-  const caixaVisivel = (obj) => {
+  const caixaVisivel = (obj, ignorar = null) => {
     const b = new THREE.Box3();
     obj.updateWorldMatrix(true, true);
     obj.traverseVisible((m) => {
       if (!m.isMesh || !m.geometry) return;
+      if (ignorar) { for (let p = m; p; p = p.parent) if (p === ignorar) return; }
       const mat = Array.isArray(m.material) ? m.material[0] : m.material;
       if (mat && mat.transparent && mat.opacity < 0.05) return;
       if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
@@ -795,8 +806,10 @@ export function createScene3D(containerEl, overlayEl) {
       forklift.bodyMat.color.setHex(latestState.step9.forkLoadKg > 2000 || err ? 0xdc2626 : 0xeab308);
 
       const t = performance.now() * 0.001;
-      const osc = latestState.reducedMotion || snap ? 0 : Math.sin(t * 0.9) * 1.6;
-      forklift.root.position.set(2.4 + osc, 1.3, 0);
+      const parada = latestState.reducedMotion || (focus && focus.key === 'garfo');
+      const alvoOsc = parada ? 0 : Math.sin(t * 0.9) * EMP_CURSO;
+      anim.empOsc = snap ? alvoOsc : anim.empOsc + (alvoOsc - anim.empOsc) * Math.min(1, dt * 3);
+      forklift.root.position.set(EMP_X + anim.empOsc, 1.3, 0);
       if (!latestState.reducedMotion) {
         forklift.beaconPivot.rotation.y += dt * 5.2;
       }
@@ -942,7 +955,7 @@ export function createScene3D(containerEl, overlayEl) {
       peca = { x0, y0, x1, y1, visivel: vistos / amostras.length, tapadoPor, camara: camera.position.toArray().map((n) => +n.toFixed(2)),
                caixa: [bf.min.toArray().map((n) => +n.toFixed(2)), bf.max.toArray().map((n) => +n.toFixed(2))] };
     }
-    return { w, h, insets: { ...insets }, sujeito, foco: fp ? proj(fp) : null, peca, preset: camState.preset, pinos: pinosColocados.map((p) => ({ ...p })), alertasAtivos: activePins.filter((p) => p.tone === 'danger' || p.tone === 'warn').length, camY: camera.position.y };
+    return { w, h, insets: { ...insets }, sujeito, foco: fp ? proj(fp) : null, peca, preset: camState.preset, pinos: pinosColocados.map((p) => ({ ...p })), alertasAtivos: activePins.filter((p) => p.tone === 'danger' || p.tone === 'warn').length, camY: camera.position.y, camPos: camera.position.toArray().map((v) => +v.toFixed(3)) };
   }
 
   // Loop 60fps
@@ -977,6 +990,7 @@ export function createScene3D(containerEl, overlayEl) {
     setSafeInsets,
     medirEnquadramento,
     setForceCutaway(val) { forceCutaway = !!val; },
+    renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     getForceCutaway: () => forceCutaway,
     snapNow() {
       if (latestState) syncFromState(latestState, true);
